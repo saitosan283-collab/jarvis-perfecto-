@@ -23,6 +23,12 @@
     <div class="ambient-aurora" aria-hidden="true"></div>
     <div class="hud-vignette" aria-hidden="true"></div>
 
+    <!-- Botón flotante para abrir/cerrar el panel oculto -->
+    <button class="fab" aria-label="Panel" onclick="goTo('panel')">⚙️</button>
+
+    <!-- Contenedor scrollable de pantallas -->
+    <div class="screen-viewport is-reactor-view" id="screen-viewport">
+
     <!-- Contenedor scrollable de pantallas -->
     <div class="screen-viewport is-reactor-view" id="screen-viewport">
 
@@ -670,6 +676,7 @@
 
         <div class="chat-feed" id="chat-feed"></div>
         <p class="chat-status" id="chat-status" role="status"></p>
+        <p class="chat-status" id="voice-status" role="status" aria-live="polite"></p>
       </section>
 
       <section id="recordatorios" class="screen" aria-label="Recordatorios" hidden>
@@ -1417,6 +1424,7 @@
 
   <script src="reactor.js?v=9"></script>
   <script src="panel-maestro-fx.js?v=9"></script>
-  <script src="app.js?v=13"></script>
+  <script src="jarvis-agentes.js?v=1"></script>
+  <script src="app.js?v=14"></script>
 </body>
 </html>

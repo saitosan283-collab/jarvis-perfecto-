@@ -38,10 +38,11 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 ## Configuración
 
 1. En Cloudflare, configura `JARVIX_ACCESS_SECRET` como secret del Worker (`wrangler secret put JARVIX_ACCESS_SECRET`) y comprueba el binding D1 `DB` para `jarvix-db`. Para el chat, configura al menos una clave `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` o `GEMINI_API_KEY` (también admite `GEMINI_API_KEY_1` a `GEMINI_API_KEY_5`). OpenRouter usa `openai/gpt-4o-mini`; si un proveedor no tiene clave o falla, el Worker continúa con el siguiente configurado. Si falta toda clave, lo indica en la respuesta.
-2. Configura también `WEBHOOK_VERIFY_TOKEN` como secret remoto si utilizas el webhook.
-3. Ejecuta `schema.sql` en D1 para crear las tablas base y la tabla `memories` de retención semestral.
-4. Abre la app y pulsa **Configurar conexión segura**; pega el secreto de acceso y usa **Guardar y probar**.
-5. No publiques ni compartas ese valor. Para quitarlo de este navegador, usa **Desconectar**.
+2. Para la voz del chat, configura `ELEVENLABS_API_KEY` y los IDs de voz `ELEVENLABS_VOICE_JARVIS`, `ELEVENLABS_VOICE_GRACIOSO` y `ELEVENLABS_VOICE_PSICOLOGO` como secrets del Worker. La ruta `POST /tts` recibe `{ "text": "...", "voice": "jarvis|gracioso|psicologo" }`; el audio se habilita con la interacción del usuario al enviar el mensaje.
+3. Configura también `WEBHOOK_VERIFY_TOKEN` como secret remoto si utilizas el webhook.
+4. Ejecuta `schema.sql` en D1 para crear las tablas base y la tabla `memories` de retención semestral.
+5. Abre la app y pulsa **Configurar conexión segura**; pega el secreto de acceso y usa **Guardar y probar**.
+6. No publiques ni compartas ese valor. Para quitarlo de este navegador, usa **Desconectar**.
 
 `wrangler.toml` conserva el marcador `REEMPLAZA_CON_TU_DATABASE_ID`: antes de desplegar con Wrangler, coloca el ID real de D1. No hace falta redeplegar si el Worker indicado ya está publicado y configurado.
 

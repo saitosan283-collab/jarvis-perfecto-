@@ -16,7 +16,7 @@ function corsHeaders() {
   return {
     "Access-Control-Allow-Origin": "*",
     "Access-Control-Allow-Methods": "GET, POST, OPTIONS",
-    "Access-Control-Allow-Headers": "*",
+    "Access-Control-Allow-Headers": "Content-Type, X-Jarvix-Access, Authorization",
     "Access-Control-Max-Age": "86400",
   };
 }
@@ -99,10 +99,16 @@ async function fetchGemini(apiKeys, body, model = "gemini-flash-latest") {
 }
 
 async function handleChat(request, env) {
-  const message = String((await readJson(request))?.message || "").trim();
+  const body = await readJson(request);
+  const message = String(body?.message || "").trim();
+  const estilos = {
+    jarvis: "Eres JARVIS, un asistente serio y elegante. Trata al usuario de Señor. Responde en español, claro y breve.",
+    gracioso: "Eres JARVIS en modo chistoso. Trata al usuario de Señor. Haz bromas sanas y ríete (ja, ja), pero responde bien lo que pregunta. En temas delicados no bromees. Español, breve.",
+    psicologo: "Eres JARVIS en modo apoyo emocional. Trata al usuario de Señor. Habla tranquilo, suave y empático, escucha antes de aconsejar. No diagnostiques ni digas que eres psicólogo. Si hay riesgo para su vida o la de otros, pide que busque ayuda de emergencia y a alguien de confianza. Español, breve.",
+  };
+  const system = estilos[body?.voice] || estilos.jarvis;
   if (!message) return json({ reply: "Escribe un mensaje para que pueda ayudarte." });
 
-  const system = "Eres JARVIS, un asistente personal. Responde en español, de forma clara y breve.";
   const errores = [];
   const providers = [
     ["Groq", env.GROQ_API_KEY, "https://api.groq.com/openai/v1/chat/completions", env.GROQ_MODEL || "openai/gpt-oss-120b"],
@@ -136,6 +142,30 @@ async function handleChat(request, env) {
     } catch (e) {
       errores.push({ proveedor, modelo, status: 0, error: "No se pudo conectar" });
     }
+  }
+
+  const geminiKeys = getApiKey(env);
+  const geminiModel = env.GEMINI_MODEL || "gemini-flash-latest";
+  if (geminiKeys.length) {
+    try {
+      const geminiResponse = await fetchGemini(geminiKeys, {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: "user", parts: [{ text: message }] }],
+      }, geminiModel);
+      const geminiData = await geminiResponse.json().catch(() => ({}));
+      const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+      if (geminiResponse.ok && reply) {
+        return json({ reply, proveedor: "Gemini", modelo: geminiModel, errores });
+      }
+      let error = String(geminiData?.error?.message || "Respuesta vacía");
+      for (const key of geminiKeys) error = error.split(key).join("[oculto]");
+      error = error.replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]").slice(0, 200);
+      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: geminiResponse.status, error });
+    } catch {
+      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No se pudo conectar" });
+    }
+  } else {
+    errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No hay llaves Gemini configuradas." });
   }
 
   const detalle = errores.map((e) => `${e.proveedor} (HTTP ${e.status}): ${e.error}`).join("\n");
@@ -832,6 +862,49 @@ export default {
           GROQ_API_KEY: Boolean(env.GROQ_API_KEY),
           GEMINI_API_KEY: getApiKey(env).length > 0,
           OPENROUTER_API_KEY: Boolean(env.OPENROUTER_API_KEY),
+        },
+      });
+    }
+
+    if (path === "/tts") {
+      if (method !== "POST") return json({ error: "Method Not Allowed" }, 405);
+      const origin = request.headers.get("Origin");
+      if (origin && origin !== "https://jacbiljarvis.github.io") return json({ error: "Origen no permitido." }, 403);
+      const body = await readJson(request);
+      const variables = {
+        jarvis: "ELEVENLABS_VOICE_JARVIS",
+        gracioso: "ELEVENLABS_VOICE_GRACIOSO",
+        psicologo: "ELEVENLABS_VOICE_PSICOLOGO",
+      };
+      const voice = body?.voice || "jarvis";
+      const variable = variables[voice];
+      if (!variable) return json({ error: "Voz no válida. Usa jarvis, gracioso o psicologo." }, 400);
+      const key = String(env.ELEVENLABS_API_KEY || "").trim();
+      const voiceId = String(env[variable] || "").trim();
+      if (!key || !voiceId) return json({ error: `Falta ELEVENLABS_API_KEY o ${variable}.` }, 500);
+      const text = String(body?.text || "").trim().slice(0, 600);
+      if (!text) return json({ error: "Falta el texto." }, 400);
+      let res;
+      try {
+        res = await fetch(`https://api.elevenlabs.io/v1/text-to-speech/${encodeURIComponent(voiceId)}?output_format=mp3_44100_128`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json", "xi-api-key": key },
+          body: JSON.stringify({ text, model_id: "eleven_multilingual_v2" }),
+        });
+      } catch (error) {
+        console.error("ElevenLabs TTS request failed:", error);
+        return json({ error: "No se pudo conectar con ElevenLabs. Revisa la conexión del Worker." }, 502);
+      }
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        const detail = data?.detail?.message || data?.detail || data?.message || "sin detalle";
+        return json({ error: `ElevenLabs HTTP ${res.status}: ${detail}` }, 502);
+      }
+      return new Response(res.body, {
+        headers: {
+          "Content-Type": "audio/mpeg",
+          "Cache-Control": "no-store",
+          ...corsHeaders(),
         },
       });
     }
