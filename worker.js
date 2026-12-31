@@ -10,6 +10,10 @@ const RETENTION_DAYS = 180; // 6 meses de memoria JARVIX
 const CHAT_FALLBACK_REPLY = "No pude conectar con el asistente de IA ahora mismo. Inténtalo de nuevo en un momento.";
 const CHAT_MISSING_KEY_REPLY =
   "Falta configurar una clave de IA en el Worker. Configura OPENROUTER_API_KEY, OPENAI_API_KEY, GROQ_API_KEY o GEMINI_API_KEY (también GEMINI_API_KEY_1 a GEMINI_API_KEY_5) en Cloudflare.";
+const PROVIDER_COOLDOWN_MS = 60 * 60 * 1000;
+const PROVIDER_FAILURE_LIMIT = 3;
+const DIAGNOSTICO = { providers: {}, ultimoError: null, ultimaMejora: null, ultimoChequeo: null };
+let diagnosticoTableReady;
 
 // ---------- CORS Helpers ----------
 function corsHeaders() {
@@ -98,6 +102,137 @@ async function fetchGemini(apiKeys, body, model = "gemini-flash-latest") {
   throw lastError || new Error("No hay llaves Gemini configuradas.");
 }
 
+async function ensureDiagnosticoTable(env) {
+  if (!env.DB) return false;
+  diagnosticoTableReady ||= (async () => {
+    try {
+      await Promise.all([
+        env.DB.prepare(
+          "CREATE TABLE IF NOT EXISTS jarvis_diagnostics (key TEXT PRIMARY KEY, value TEXT NOT NULL, updated_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        ).run(),
+        env.DB.prepare(
+          "CREATE TABLE IF NOT EXISTS jarvis_error_logs (id INTEGER PRIMARY KEY AUTOINCREMENT, message TEXT NOT NULL, created_at TEXT NOT NULL DEFAULT (datetime('now')))"
+        ).run(),
+      ]);
+      return true;
+    } catch (error) {
+      diagnosticoTableReady = null;
+      console.error("No se pudo preparar el diagnóstico de JARVIS:", error);
+      return false;
+    }
+  })();
+  return diagnosticoTableReady;
+}
+
+async function logWorkerError(env, error) {
+  let text = String(error?.message || error || "Error inesperado");
+  const secrets = [
+    env.GITHUB_TOKEN, env.GROQ_API_KEY, env.OPENAI_API_KEY, env.OPENROUTER_API_KEY,
+    env.ELEVENLABS_API_KEY, env.JARVIX_ACCESS_SECRET, env.ADMIN_KEY, ...getApiKey(env),
+  ].filter(Boolean);
+  for (const secret of secrets) text = text.split(String(secret)).join("[oculto]");
+  text = text
+    .replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]")
+    .slice(0, 500);
+  console.error("JARVIS detectó un error del Worker:", text);
+  if (!(await ensureDiagnosticoTable(env))) return;
+  try {
+    await env.DB.prepare("INSERT INTO jarvis_error_logs (message) VALUES (?)").bind(text).run();
+    await env.DB.prepare("DELETE FROM jarvis_error_logs WHERE created_at < datetime('now', '-30 days')").run();
+    const diagnostics = await loadDiagnostico(env);
+    diagnostics.ultimoError = { proveedor: "Worker", mensaje: "Error interno; revisa el registro del Worker.", fecha: new Date().toISOString() };
+    await saveDiagnostico(env);
+  } catch (logError) {
+    console.error("No se pudo guardar el error del Worker:", logError);
+  }
+}
+
+async function loadDiagnostico(env) {
+  if (!(await ensureDiagnosticoTable(env))) return DIAGNOSTICO;
+  try {
+    const row = await env.DB.prepare("SELECT value FROM jarvis_diagnostics WHERE key = 'runtime'").first();
+    if (row?.value) Object.assign(DIAGNOSTICO, JSON.parse(row.value));
+  } catch (error) {
+    console.error("No se pudo leer el diagnóstico de JARVIS:", error);
+  }
+  return DIAGNOSTICO;
+}
+
+async function saveDiagnostico(env) {
+  if (!(await ensureDiagnosticoTable(env))) return;
+  try {
+    await env.DB.prepare(
+      "INSERT INTO jarvis_diagnostics (key, value, updated_at) VALUES ('runtime', ?, datetime('now')) ON CONFLICT(key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at"
+    ).bind(JSON.stringify(DIAGNOSTICO)).run();
+  } catch (error) {
+    console.error("No se pudo guardar el diagnóstico de JARVIS:", error);
+  }
+}
+
+function configuredProviders(env) {
+  return [
+    { name: "Groq", key: env.GROQ_API_KEY, url: "https://api.groq.com/openai/v1/chat/completions", model: env.GROQ_MODEL || "openai/gpt-oss-120b" },
+    { name: "Gemini", key: getApiKey(env)[0], url: null, model: env.GEMINI_MODEL || "gemini-flash-latest" },
+    { name: "OpenRouter", key: env.OPENROUTER_API_KEY, url: "https://openrouter.ai/api/v1/chat/completions", model: env.OPENROUTER_MODEL || "openrouter/free" },
+    { name: "OpenAI", key: env.OPENAI_API_KEY, url: "https://api.openai.com/v1/chat/completions", model: "gpt-4o-mini" },
+  ].filter((provider) => provider.key);
+}
+
+function providerErrorMessage(data, key) {
+  return String(data?.error?.message || "Respuesta vacía")
+    .split(String(key || "").trim()).join("[oculto]")
+    .replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]")
+    .slice(0, 200);
+}
+
+async function recordProviderResult(env, diagnostics, provider, success, elapsedMs, status, error = "") {
+  const stats = diagnostics.providers[provider] || {
+    intentos: 0, exitos: 0, fallos: 0, fallosSeguidos: 0, latenciaTotalMs: 0, cooldownHasta: null,
+  };
+  stats.intentos += 1;
+  stats.latenciaTotalMs += elapsedMs;
+  stats.ultimoIntento = new Date().toISOString();
+  stats.ultimoStatus = status;
+  if (success) {
+    stats.exitos += 1;
+    stats.fallosSeguidos = 0;
+    stats.cooldownHasta = null;
+    stats.ultimoError = null;
+  } else {
+    stats.fallos += 1;
+    stats.fallosSeguidos += 1;
+    stats.ultimoError = error || "No se pudo conectar";
+    diagnostics.ultimoError = { proveedor: provider, mensaje: stats.ultimoError, fecha: stats.ultimoIntento };
+    if (stats.fallosSeguidos >= PROVIDER_FAILURE_LIMIT) {
+      stats.cooldownHasta = new Date(Date.now() + PROVIDER_COOLDOWN_MS).toISOString();
+    }
+  }
+  diagnostics.providers[provider] = stats;
+  await saveDiagnostico(env);
+}
+
+function providerIsAvailable(provider, diagnostics) {
+  const until = diagnostics.providers[provider.name]?.cooldownHasta;
+  return !until || Date.parse(until) <= Date.now();
+}
+
+function diagnosticsReply(env, diagnostics) {
+  const providers = configuredProviders(env);
+  const providerStatus = providers.length
+    ? providers.map(({ name }) => {
+        const until = diagnostics.providers[name]?.cooldownHasta;
+        return until && Date.parse(until) > Date.now()
+          ? `${name}: en pausa hasta ${new Date(until).toLocaleTimeString("es", { timeZone: "UTC" })} UTC`
+          : `${name}: activo`;
+      }).join("\n")
+    : "Ninguno (no hay claves configuradas).";
+  const lastError = diagnostics.ultimoError
+    ? `${diagnostics.ultimoError.proveedor}: ${diagnostics.ultimoError.mensaje}`
+    : "Ninguno registrado.";
+  const lastImprovement = diagnostics.ultimaMejora?.resumen || "Aún no se ha realizado la revisión diaria.";
+  return `Estado de JARVIS\nProveedores:\n${providerStatus}\nÚltimo error: ${lastError}\nÚltima mejora: ${lastImprovement}`;
+}
+
 async function handleChat(request, env) {
   const body = await readJson(request);
   const message = String(body?.message || "").trim();
@@ -109,15 +244,16 @@ async function handleChat(request, env) {
   const system = estilos[body?.voice] || estilos.jarvis;
   if (!message) return json({ reply: "Escribe un mensaje para que pueda ayudarte." });
 
-  const errores = [];
-  const providers = [
-    ["Groq", env.GROQ_API_KEY, "https://api.groq.com/openai/v1/chat/completions", env.GROQ_MODEL || "openai/gpt-oss-120b"],
-    ["Gemini", getApiKey(env)[0], null, env.GEMINI_MODEL || "gemini-flash-latest"],
-    ["OpenRouter", env.OPENROUTER_API_KEY, "https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_MODEL || "openrouter/free"],
-    ["OpenAI", env.OPENAI_API_KEY, "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"],
-  ].filter(([, key]) => key);
+  const diagnostics = await loadDiagnostico(env);
+  const command = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[,.!?¿¡]/g, "").trim();
+  if (command === "jarvis revisate") {
+    return json({ reply: diagnosticsReply(env, diagnostics) });
+  }
 
-  for (const [proveedor, key, url, modelo] of providers) {
+  const errores = [];
+  const providers = configuredProviders(env).filter((provider) => providerIsAvailable(provider, diagnostics));
+  for (const { name: proveedor, key, url, model: modelo } of providers) {
+    const startedAt = Date.now();
     try {
       const res = url
         ? await fetch(url, {
@@ -133,43 +269,118 @@ async function handleChat(request, env) {
       const reply = url
         ? data?.choices?.[0]?.message?.content?.trim()
         : data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
-      if (res.ok && reply) return json({ reply, proveedor, modelo, errores });
-      const error = String(data?.error?.message || "Respuesta vacía")
-        .split(String(key).trim()).join("[oculto]")
-        .replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]")
-        .slice(0, 200);
+      if (res.ok && reply) {
+        await recordProviderResult(env, diagnostics, proveedor, true, Date.now() - startedAt, res.status);
+        return json({ reply, proveedor, modelo, errores });
+      }
+      const error = providerErrorMessage(data, key);
       errores.push({ proveedor, modelo, status: res.status, error });
-    } catch (e) {
-      errores.push({ proveedor, modelo, status: 0, error: "No se pudo conectar" });
+      await recordProviderResult(env, diagnostics, proveedor, false, Date.now() - startedAt, res.status, error);
+    } catch {
+      const error = "No se pudo conectar";
+      errores.push({ proveedor, modelo, status: 0, error });
+      await recordProviderResult(env, diagnostics, proveedor, false, Date.now() - startedAt, 0, error);
     }
   }
 
-  const geminiKeys = getApiKey(env);
-  const geminiModel = env.GEMINI_MODEL || "gemini-flash-latest";
-  if (geminiKeys.length) {
-    try {
-      const geminiResponse = await fetchGemini(geminiKeys, {
-        systemInstruction: { parts: [{ text: system }] },
-        contents: [{ role: "user", parts: [{ text: message }] }],
-      }, geminiModel);
-      const geminiData = await geminiResponse.json().catch(() => ({}));
-      const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
-      if (geminiResponse.ok && reply) {
-        return json({ reply, proveedor: "Gemini", modelo: geminiModel, errores });
-      }
-      let error = String(geminiData?.error?.message || "Respuesta vacía");
-      for (const key of geminiKeys) error = error.split(key).join("[oculto]");
-      error = error.replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]").slice(0, 200);
-      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: geminiResponse.status, error });
-    } catch {
-      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No se pudo conectar" });
+  for (const { name } of configuredProviders(env)) {
+    if (!providerIsAvailable({ name }, diagnostics)) {
+      errores.push({ proveedor: name, status: 0, error: "En pausa temporal por fallos consecutivos." });
     }
-  } else {
-    errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No hay llaves Gemini configuradas." });
   }
 
   const detalle = errores.map((e) => `${e.proveedor} (HTTP ${e.status}): ${e.error}`).join("\n");
   return json({ reply: `${CHAT_FALLBACK_REPLY}\n${detalle || "No hay llaves configuradas."}`, errores });
+}
+
+async function autoMejora(env) {
+  const diagnostics = await loadDiagnostico(env);
+  const today = new Date().toISOString().slice(0, 10);
+  if (diagnostics.ultimoChequeo === today) return diagnostics.ultimaMejora;
+
+  const stats = Object.entries(diagnostics.providers);
+  const fastest = stats
+    .filter(([, item]) => item.exitos > 0)
+    .sort((a, b) => a[1].latenciaTotalMs / a[1].exitos - b[1].latenciaTotalMs / b[1].exitos)[0];
+  const mostFailures = stats.sort((a, b) => b[1].fallos - a[1].fallos)[0];
+  const resumen = [
+    fastest ? `Más rápido: ${fastest[0]} (${Math.round(fastest[1].latenciaTotalMs / fastest[1].exitos)} ms promedio)` : "Sin respuestas exitosas para comparar.",
+    mostFailures && mostFailures[1].fallos ? `Más fallos: ${mostFailures[0]} (${mostFailures[1].fallos})` : "Sin fallos registrados.",
+  ].join(" ");
+  diagnostics.ultimaMejora = { fecha: new Date().toISOString(), resumen };
+  diagnostics.ultimoChequeo = today;
+  await saveDiagnostico(env);
+  return diagnostics.ultimaMejora;
+}
+
+function decodeGitHubContent(encoded) {
+  const binary = atob(String(encoded || "").replace(/\s/g, ""));
+  return new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
+}
+
+function encodeGitHubContent(text) {
+  const bytes = new TextEncoder().encode(text);
+  let binary = "";
+  for (const byte of bytes) binary += String.fromCharCode(byte);
+  return btoa(binary);
+}
+
+async function githubJson(url, token, options = {}) {
+  const response = await fetch(url, {
+    ...options,
+    headers: {
+      Accept: "application/vnd.github+json",
+      Authorization: `Bearer ${token}`,
+      "X-GitHub-Api-Version": "2022-11-28",
+      ...(options.headers || {}),
+    },
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(`GitHub respondió HTTP ${response.status}.`);
+  return data;
+}
+
+async function autoMejoraCodigo(env) {
+  const token = String(env.GITHUB_TOKEN || "").trim();
+  if (!token) throw new Error("Falta configurar GITHUB_TOKEN en Cloudflare.");
+  const repo = "saitosan283-collab/jarvis-perfecto-";
+  const api = `https://api.github.com/repos/${repo}`;
+  const source = await githubJson(`${api}/contents/worker.js?ref=main`, token);
+  const original = decodeGitHubContent(source.content);
+  const oldText = 'const CHAT_FALLBACK_REPLY = "No pude conectar con el asistente de IA ahora mismo. Inténtalo de nuevo en un momento.";';
+  const newText = 'const CHAT_FALLBACK_REPLY = "Estoy reparándome, dame 5 segundos. Inténtalo de nuevo en un momento.";';
+  if (!original.includes(oldText)) {
+    if (original.includes(newText)) return { ok: true, actualizado: false, mensaje: "El cambio pequeño ya está aplicado." };
+    throw new Error("No se encontró el texto esperado; el archivo remoto no se modificó.");
+  }
+  try {
+    await githubJson(`${api}/git/ref/heads/auto-mejora`, token);
+  } catch (error) {
+    if (!String(error.message).includes("HTTP 404")) throw error;
+    const main = await githubJson(`${api}/git/ref/heads/main`, token);
+    await githubJson(`${api}/git/refs`, token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: "refs/heads/auto-mejora", sha: main.object.sha }),
+    });
+  }
+  const current = await githubJson(`${api}/contents/worker.js?ref=auto-mejora`, token);
+  const currentContent = decodeGitHubContent(current.content);
+  if (!currentContent.includes(oldText)) {
+    if (currentContent.includes(newText)) return { ok: true, actualizado: false, mensaje: "El cambio pequeño ya está aplicado." };
+    throw new Error("La rama auto-mejora tiene cambios distintos; no se modificó.");
+  }
+  await githubJson(`${api}/contents/worker.js`, token, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: "Mejora segura del mensaje de recuperación",
+      content: encodeGitHubContent(currentContent.replace(oldText, newText)),
+      sha: current.sha,
+      branch: "auto-mejora",
+    }),
+  });
+  return { ok: true, actualizado: true, rama: "auto-mejora", archivo: "worker.js" };
 }
 
 // ---------- Safe D1 Helpers ----------
@@ -792,8 +1003,7 @@ async function handleAssistant(request, env) {
 }
 
 // ---------- Main Fetch Handler ----------
-export default {
-  async fetch(request, env) {
+async function handleRequest(request, env) {
     const url = new URL(request.url);
     const path = url.pathname.replace(/\/+$/, "") || "/";
     const method = request.method.toUpperCase();
@@ -845,7 +1055,8 @@ export default {
           }
           await ensureAgentTables(env);
           await createHotLeadProposals(env);
-        } catch {
+        } catch (error) {
+          await logWorkerError(env, error);
           // Always return 200 to webhook provider
         }
         return json({ ok: true, status: "received_no_reply" }, 200);
@@ -1297,7 +1508,16 @@ export default {
           return json({ ok: true, agent: { ...existing, estado: "active" } }, 200, request);
         }
 
-        // ---- MASTER STATS (Panel Maestro oculto del dueño) ----
+        // ---- SAFE, OWNER-AUTHORIZED CODE IMPROVEMENT ----
+        if (path === "/api/auto-mejora/codigo" && method === "POST") {
+          try {
+            return json(await autoMejoraCodigo(env), 200, request);
+          } catch (error) {
+            console.error("No se pudo crear una mejora segura en GitHub:", error.message);
+            return json({ error: error.message || "No se pudo completar la mejora." }, 502, request);
+          }
+        }
+
         if (path === "/api/master/stats" && method === "GET") {
           await pruneExpiredMemories(env);
           const memEnabled = await hasMemoriesTable(env);
@@ -1331,15 +1551,29 @@ export default {
 
         return json({ error: "Ruta API no encontrada." }, 404);
       } catch (err) {
-        console.error("Worker API request failed:", err);
-        return json({ reply: CHAT_FALLBACK_REPLY });
+        await logWorkerError(env, err);
+        return json({ error: "JARVIS tuvo un problema y está intentando repararse." }, 500, request);
       }
     }
 
     return json({ error: "Ruta no encontrada." }, 404);
-  },
+}
 
+export default {
+  async fetch(request, env) {
+    try {
+      return await handleRequest(request, env);
+    } catch (error) {
+      await logWorkerError(env, error);
+      return json({ error: "JARVIS tuvo un problema y está intentando repararse." }, 500);
+    }
+  },
   async scheduled(controller, env, ctx) {
-    ctx.waitUntil(runAgentSchedule(env, controller.cron));
+    ctx.waitUntil(runAgentSchedule(env, controller.cron).catch(async (error) => {
+      await logWorkerError(env, error);
+    }));
+    ctx.waitUntil(autoMejora(env).catch((error) => {
+      console.error("Falló la revisión diaria de autoMejora:", error);
+    }));
   },
 };

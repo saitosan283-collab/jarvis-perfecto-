@@ -117,3 +117,16 @@ CREATE TABLE IF NOT EXISTS agent_reports (
   created_at TEXT NOT NULL DEFAULT (datetime('now')),
   UNIQUE (report_date, slot)
 );
+
+-- Diagnóstico de proveedores y registro acotado de errores del Worker.
+CREATE TABLE IF NOT EXISTS jarvis_diagnostics (
+  key TEXT PRIMARY KEY,
+  value TEXT NOT NULL,
+  updated_at TEXT NOT NULL DEFAULT (datetime('now'))
+);
+
+CREATE TABLE IF NOT EXISTS jarvis_error_logs (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  message TEXT NOT NULL,
+  created_at TEXT NOT NULL DEFAULT (datetime('now'))
+);

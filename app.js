@@ -840,12 +840,12 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
   document.getElementById("chat-status")?.after(voiceBar);
   paintVoices();
 
-  async function sendToJarvis(raw) {
+  async function sendToJarvis(raw, isRetry = false) {
     const prompt = raw.trim();
     if (!prompt) return;
     if (currentScreen !== "chat") goTo("chat");
 
-    pushChat("user", prompt);
+    if (!isRetry) pushChat("user", prompt);
     const statusEl = $("chat-status");
 
     if (read("usuario_bloqueado", "0") === "1") {
@@ -892,11 +892,16 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
       if (statusEl) statusEl.textContent = "J.A.R.V.I.S. · Worker conectado";
       speakText(reply);
       addXP(10);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      pushChat("model", `Error al consultar el Worker: ${message}`);
-      if (statusEl) statusEl.textContent = "Error al conectar con el Worker";
-      toast(message);
+    } catch {
+      if (!isRetry) {
+        pushChat("model", "Estoy reparándome, dame 5 segundos.");
+        if (statusEl) statusEl.textContent = "Reintentando conexión...";
+        setTimeout(() => sendToJarvis(prompt, true), 5000);
+        return;
+      }
+      pushChat("model", "No pude reconectarme todavía. Inténtalo de nuevo en un momento.");
+      if (statusEl) statusEl.textContent = "J.A.R.V.I.S. · reconexión pendiente";
+      toast("No se pudo conectar con JARVIS.");
     }
   }
 
