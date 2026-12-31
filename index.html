@@ -1,4 +1,3 @@
-<!doctype html>
 <html lang="es">
 <head>
   <meta charset="utf-8">
@@ -353,6 +352,15 @@
         </div>
 
         <!-- Telemetría sutil inferior para equilibrio visual -->
+        <section class="glass-panel" id="auto-improvement-panel" aria-labelledby="auto-improvement-title">
+          <h2 id="auto-improvement-title">Modo Auto-Mejora</h2>
+          <p id="auto-improvement-status" role="status" aria-live="polite">Conecta JARVIX para revisar el código y preparar tres mejoras.</p>
+          <div id="auto-improvement-suggestions" class="data-list"></div>
+          <h3>Historial de mejoras</h3>
+          <div id="auto-improvement-history" class="data-list"></div>
+          <button type="button" class="gold-chip-btn" id="improvement-undo" disabled>Deshacer última mejora</button>
+        </section>
+
         <div class="mod-footer-hint">
           <span class="hint-dot"></span>
           <span id="home-connection-status">Conecta JARVIX para sincronizar con D1</span>
@@ -1439,6 +1447,6 @@
   <script src="reactor.js?v=9"></script>
   <script src="panel-maestro-fx.js?v=9"></script>
   <script src="jarvis-agentes.js?v=1"></script>
-  <script src="app.js?v=15"></script>
+  <script src="app.js?v=16"></script>
 </body>
 </html>
