@@ -2,6 +2,9 @@ name = "jarvix-worker"
 main = "worker.js"
 compatibility_date = "2026-12-30"
 
+[triggers]
+crons = ["0 13 * * *"]
+
 [[d1_databases]]
 binding = "DB"
 database_name = "jarvix-db"
@@ -16,3 +19,4 @@ MEMORY_RETENTION_DAYS = "180"
 # wrangler secret put ADMIN_KEY
 # wrangler secret put OPENROUTER_API_KEY
 # wrangler secret put GEMINI_API_KEY_1 # añade hasta GEMINI_API_KEY_5 para rotación del Worker
+# wrangler secret put GITHUB_TOKEN # token de alcance limitado, con Contents: Read and write

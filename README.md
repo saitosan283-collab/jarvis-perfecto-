@@ -24,7 +24,9 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 - **Viewport móvil**: interfaz responsive con fondo negro, azul neón y oro, conservando el reactor 3D, partículas, avatar y PWA preexistentes.
 - **Siete pestañas**: Inicio, JARVIS, Recordatorios, Contactos, Chats, Mensajes y Enviar.
 - **Worker + D1**: recordatorios y contactos CRUD; listado de chats y mensajes; el formulario Enviar registra el mensaje saliente en D1.
-- **JARVIS**: cada pregunta del chat se envía por `POST /chat` a `https://jarvix-worker.jtsolucionesni.workers.dev`; el Worker devuelve JSON incluso si no hay una clave de IA configurada o el proveedor falla. `GET /` y `GET /health` sirven para salud, y `POST /` también responde con JSON para pruebas. El secreto de conexión solo se usa para las funciones del CRM.
+- **JARVIS**: cada pregunta del chat se envía por `POST /chat` a `https://jarvix-worker.jtsolucionesni.workers.dev`; el Worker devuelve JSON incluso si no hay una clave de IA configurada o el proveedor falla. Los proveedores se prueban uno tras otro; tras tres fallos seguidos, uno queda en pausa por una hora. `GET /` y `GET /health` sirven para salud, y `POST /` también responde con JSON para pruebas. El secreto de conexión solo se usa para las funciones del CRM.
+- **Autorreparación y diagnóstico**: los errores inesperados del Worker se escriben en `jarvis_error_logs` en D1 y se devuelven sin detalles sensibles. Si falla una consulta web, el chat muestra «Estoy reparándome, dame 5 segundos» y reintenta una vez. Escribe **Jarvis, revísate** para ver proveedores activos, último error y última revisión. `autoMejora` compara diariamente latencia y fallos; requiere el cron diario configurado en `wrangler.toml`.
+- **Mejora de código protegida**: `POST /api/auto-mejora/codigo` usa la autenticación del CRM y el secreto `GITHUB_TOKEN` para proponer un único cambio de texto previamente autorizado en `worker.js`, en la rama `auto-mejora`. No acepta código ni rutas arbitrarias y nunca escribe en `main`. Configura un token de GitHub de alcance mínimo con acceso de lectura y escritura a Contents. Esta ruta es manual y no ejecuta cambios automáticamente.
 - **Panel Maestro**: se abre con cinco toques en la J del avatar de Mi Panel y PIN de 4–6 dígitos; conserva gráficos y mapa del diseño existente.
 - **Conexión**: el frontend usa una URL fija para el Worker y este responde con CORS abierto para las solicitudes web. El secreto de acceso solo se guarda en el almacenamiento local del navegador; nunca se incluye en el código.
 - **JARVIS CEO y jerarquía**: el primer acceso a `GET /api/agents/jerarquia` siembra 100 filas D1: 1 capitán, 22 líderes y 77 trabajadores, distribuidos en Ventas (16), Marketing (14), Finanzas (15), Operaciones (16) y Tecnología (16). El Panel añade 10 auxiliares informativos no persistidos, para 110 elementos visibles.
@@ -39,7 +41,7 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 
 1. En Cloudflare, configura `JARVIX_ACCESS_SECRET` como secret del Worker (`wrangler secret put JARVIX_ACCESS_SECRET`) y comprueba el binding D1 `DB` para `jarvix-db`. Para el chat, configura al menos una clave `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GROQ_API_KEY` o `GEMINI_API_KEY` (también admite `GEMINI_API_KEY_1` a `GEMINI_API_KEY_5`). OpenRouter usa `openai/gpt-4o-mini`; si un proveedor no tiene clave o falla, el Worker continúa con el siguiente configurado. Si falta toda clave, lo indica en la respuesta.
 2. Para la voz del chat, configura `ELEVENLABS_API_KEY` y los IDs de voz `ELEVENLABS_VOICE_JARVIS`, `ELEVENLABS_VOICE_GRACIOSO` y `ELEVENLABS_VOICE_PSICOLOGO` como secrets del Worker. La ruta `POST /tts` recibe `{ "text": "...", "voice": "jarvis|gracioso|psicologo" }`; el audio se habilita con la interacción del usuario al enviar el mensaje.
-3. Configura también `WEBHOOK_VERIFY_TOKEN` como secret remoto si utilizas el webhook.
+3. Configura también `WEBHOOK_VERIFY_TOKEN` como secret remoto si utilizas el webhook. Para habilitar la mejora de código protegida, configura `GITHUB_TOKEN` como secret con acceso de lectura y escritura a Contents solo para este repositorio.
 4. Ejecuta `schema.sql` en D1 para crear las tablas base y la tabla `memories` de retención semestral.
 5. Abre la app y pulsa **Configurar conexión segura**; pega el secreto de acceso y usa **Guardar y probar**.
 6. No publiques ni compartas ese valor. Para quitarlo de este navegador, usa **Desconectar**.
@@ -48,7 +50,7 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 
 **Límite de envío:** el Worker actual no integra proveedor de WhatsApp/SMS. La pestaña Enviar registra el mensaje en `messages` con dirección `out`; no afirma que el destinatario lo haya recibido.
 
-**Programación:** el código genera reportes a las 07:00 y 21:00 de Managua (13:00 y 03:00 UTC), más ideas y avisos previos. La configuración de Cloudflare no se modifica desde este cambio.
+**Programación:** el cron diario a las 13:00 UTC revisa el estado de los proveedores, genera una idea y un reporte de mañana, además de avisos previos. El reporte nocturno a las 03:00 UTC solo se ejecuta si ese segundo cron está configurado en Cloudflare.
 
 ## API de agentes
 
