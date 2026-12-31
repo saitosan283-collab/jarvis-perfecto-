@@ -1,4 +1,3 @@
-// J.A.R.V.I.S. — Controlador principal (Módulos, Calendario, Mi Panel, Chat, Energía)
 const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
 (() => {
   const $ = (id) => document.getElementById(id);
@@ -756,9 +755,74 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
     if (currentScreen === "chat") renderChat();
   }
 
+  const IMPROVEMENT_HISTORY_KEY = "mejoras_historial";
+  const IMPROVEMENT_HISTORY_LIMIT = 5;
   let improvementMode = false;
   let improvementBusy = false;
   let pendingImprovement = null;
+
+  function getImprovementHistory() {
+    const history = readJSON(IMPROVEMENT_HISTORY_KEY, []);
+    return Array.isArray(history) ? history : [];
+  }
+
+  function saveImprovementOutcome({ action = "improvement", summary, success, status, proposal = null, pullRequestUrl = "", historyId = "" }) {
+    const history = getImprovementHistory();
+    if (action === "undo" && success && historyId) {
+      const previous = history.find((entry) => entry.id === historyId);
+      if (previous) previous.undone = true;
+    }
+    history.unshift({
+      id: `improvement-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`,
+      action,
+      summary: String(summary || "Mejora de JARVIS").slice(0, 240),
+      date: new Date().toISOString(),
+      success: Boolean(success),
+      status: String(status || "Sin resultado").slice(0, 180),
+      proposal,
+      pullRequestUrl,
+    });
+    const saved = writeJSON(IMPROVEMENT_HISTORY_KEY, history.slice(0, IMPROVEMENT_HISTORY_LIMIT));
+    renderImprovementHistory();
+    if (!saved) toast("No se pudo guardar el historial de mejoras en este navegador.");
+  }
+
+  function renderImprovementHistory() {
+    const list = $("auto-improvement-history");
+    const undoButton = $("improvement-undo");
+    const history = getImprovementHistory();
+    const undoable = history.find((entry) => entry.action === "improvement" && entry.success && !entry.undone && entry.proposal);
+    if (undoButton) undoButton.disabled = !undoable || improvementBusy || Boolean(pendingImprovement);
+    if (!list) return;
+    list.replaceChildren();
+    if (!history.length) {
+      const empty = document.createElement("p");
+      empty.textContent = "Todavía no hay mejoras registradas en este navegador.";
+      list.append(empty);
+      return;
+    }
+    history.forEach((entry) => {
+      const item = document.createElement("article");
+      item.className = "data-card";
+      const title = document.createElement("strong");
+      title.textContent = entry.summary;
+      const detail = document.createElement("small");
+      const date = Number.isFinite(Date.parse(entry.date))
+        ? new Date(entry.date).toLocaleString("es-NI", { dateStyle: "short", timeStyle: "short" })
+        : "Fecha desconocida";
+      detail.textContent = `${date} · ${entry.success ? "Sí" : "No"}: ${entry.status}${entry.undone ? " · Deshecha" : ""}`;
+      item.append(title, detail);
+      if (entry.pullRequestUrl) {
+        const link = document.createElement("a");
+        link.href = entry.pullRequestUrl;
+        link.target = "_blank";
+        link.rel = "noopener noreferrer";
+        link.textContent = "Ver PR";
+        item.append(link);
+      }
+      list.append(item);
+    });
+  }
 
   function setImprovementMode(enabled) {
     improvementMode = Boolean(enabled) && !pendingImprovement && !improvementBusy;
@@ -793,6 +857,55 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
     $("improvement-original").textContent = "";
     $("improvement-updated").textContent = "";
     setImprovementMode(false);
+    renderImprovementHistory();
+  }
+
+  function renderAutoImprovementRecommendations(recommendations) {
+    const host = $("auto-improvement-suggestions");
+    const status = $("auto-improvement-status");
+    if (!host || !status) return;
+    host.replaceChildren();
+    recommendations.forEach((recommendation, index) => {
+      const card = document.createElement("article");
+      card.className = "data-card";
+      const copy = document.createElement("div");
+      copy.className = "data-card-copy";
+      const title = document.createElement("strong");
+      title.textContent = `${index + 1}. ${recommendation.title}`;
+      const description = document.createElement("small");
+      description.textContent = recommendation.description;
+      const choose = document.createElement("button");
+      choose.type = "button";
+      choose.className = "data-action";
+      choose.textContent = "Elegir mejora";
+      choose.addEventListener("click", () => {
+        goTo("chat");
+        requestCodeImprovement(recommendation.request);
+      });
+      copy.append(title, description);
+      card.append(copy, choose);
+      host.append(card);
+    });
+    status.textContent = "Señor, encontré 3 mejoras que te pueden ayudar: 1, 2 y 3. ¿Cuál quieres que haga?";
+  }
+
+  async function loadAutoImprovementRecommendations() {
+    const status = $("auto-improvement-status");
+    if (!status) return;
+    if (!(read("api_key", "") || "").trim()) {
+      status.textContent = "Conecta JARVIX para revisar el código y preparar tres mejoras.";
+      return;
+    }
+    status.textContent = "JARVIS está revisando el código permitido…";
+    try {
+      const result = await apiRequest("/api/mejoras/revisar", { method: "POST", body: "{}" });
+      if (!Array.isArray(result.recommendations) || result.recommendations.length !== 3) {
+        throw new Error("No recibí tres recomendaciones válidas.");
+      }
+      renderAutoImprovementRecommendations(result.recommendations);
+    } catch (error) {
+      status.textContent = `No pude revisar el código: ${error.message}`;
+    }
   }
 
   async function requestCodeImprovement(prompt) {
@@ -818,34 +931,53 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
       if (status) status.textContent = "Revisa el cambio y elige «Aceptar y crear PR» o «Cancelar».";
     } catch (error) {
       const message = error instanceof Error ? error.message : "No se pudo preparar la mejora.";
+      saveImprovementOutcome({ summary: prompt, success: false, status: message });
       pushChat("model", message);
       if (status) status.textContent = "No se creó ningún cambio.";
     } finally {
       improvementBusy = false;
       if (submit) submit.disabled = false;
       setImprovementMode(false);
+      renderImprovementHistory();
     }
   }
 
   async function confirmCodeImprovement() {
     if (!pendingImprovement || improvementBusy) return;
     improvementBusy = true;
+    const proposal = pendingImprovement;
     const status = $("chat-status");
     const accept = $("improvement-accept");
     const cancel = $("improvement-cancel");
     if (accept) accept.disabled = true;
     if (cancel) cancel.disabled = true;
-    if (status) status.textContent = "Publicando la propuesta aprobada en GitHub...";
+    if (status) status.textContent = "Publicando la propuesta aprobada en GitHub…";
     try {
       const result = await apiRequest("/api/mejoras/confirmar", {
         method: "POST",
-        body: JSON.stringify({ proposal: pendingImprovement }),
+        body: JSON.stringify({ proposal }),
+      });
+      saveImprovementOutcome({
+        action: proposal.action === "undo" ? "undo" : "improvement",
+        summary: result.summary || proposal.summary,
+        success: true,
+        status: "PR creado",
+        proposal,
+        pullRequestUrl: result.pullRequestUrl,
+        historyId: proposal.historyId,
       });
       clearImprovementReview();
       pushChat("model", `Mejora publicada en la rama ${result.branch} y PR creado: ${result.pullRequestUrl}`);
       if (status) status.textContent = "PR creado en GitHub.";
     } catch (error) {
       const message = error instanceof Error ? error.message : "No se pudo publicar la mejora.";
+      saveImprovementOutcome({
+        action: proposal.action === "undo" ? "undo" : "improvement",
+        summary: proposal.summary,
+        success: false,
+        status: message,
+        proposal,
+      });
       pushChat("model", message);
       if (status) status.textContent = "La propuesta sigue pendiente; revisa GitHub antes de volver a aceptar.";
     } finally {
@@ -853,6 +985,37 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
       if (accept) accept.disabled = false;
       if (cancel) cancel.disabled = false;
       setImprovementMode(false);
+      renderImprovementHistory();
+    }
+  }
+
+  async function undoLastImprovement() {
+    if (improvementBusy || pendingImprovement) return;
+    const previous = getImprovementHistory().find((entry) => entry.action === "improvement" && entry.success && !entry.undone && entry.proposal);
+    if (!previous) return;
+    improvementBusy = true;
+    goTo("chat");
+    const status = $("chat-status");
+    if (status) status.textContent = "Preparando una propuesta segura para deshacer la última mejora…";
+    renderImprovementHistory();
+    try {
+      const result = await apiRequest("/api/mejoras/deshacer", {
+        method: "POST",
+        body: JSON.stringify({ proposal: previous.proposal, historyId: previous.id }),
+      });
+      pendingImprovement = result.proposal;
+      renderImprovementReview(pendingImprovement);
+      pushChat("model", "Preparé el cambio inverso. Revisa el contenido y apruébalo para crear un PR de reversión.");
+      if (status) status.textContent = "Revisa la reversión y elige «Aceptar y crear PR».";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo preparar la reversión.";
+      saveImprovementOutcome({ action: "undo", summary: `Deshacer: ${previous.summary}`, success: false, status: message });
+      pushChat("model", message);
+      if (status) status.textContent = message;
+    } finally {
+      improvementBusy = false;
+      setImprovementMode(false);
+      renderImprovementHistory();
     }
   }
 
@@ -865,6 +1028,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
     clearImprovementReview();
     if ($("chat-status")) $("chat-status").textContent = "Propuesta cancelada; no se guardó ningún cambio.";
   });
+  $("improvement-undo")?.addEventListener("click", undoLastImprovement);
 
   let audioCtx, audioSource, voiceTurn = 0;
   function unlockAudio() {
@@ -2938,6 +3102,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
 
   // Inicialización — abre en Inicio y conserva el reactor como pantalla legacy.
   syncUserIdentity();
+  renderImprovementHistory();
   applyTheme();
   syncPanelStats();
   renderCalendar();
@@ -2945,6 +3110,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
   goTo(location.hash && SCREENS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "modulos", true);
 
   if ((read("api_key", "") || "").trim()) {
+    loadAutoImprovementRecommendations();
     if ($("home-connection-status")) $("home-connection-status").textContent = "Verificando conexión JARVIX…";
     apiRequest("/api/dashboard")
       .then((dashboard) => {
