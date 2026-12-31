@@ -12,6 +12,8 @@ const CHAT_MISSING_KEY_REPLY =
   "Falta configurar una clave de IA en el Worker. Configura OPENROUTER_API_KEY, OPENAI_API_KEY, GROQ_API_KEY o GEMINI_API_KEY (también GEMINI_API_KEY_1 a GEMINI_API_KEY_5) en Cloudflare.";
 const PROVIDER_COOLDOWN_MS = 60 * 60 * 1000;
 const PROVIDER_FAILURE_LIMIT = 3;
+const ERROR_HISTORY_LIMIT = 100;
+const ERROR_HISTORY_DAYS = 30;
 const DIAGNOSTICO = { providers: {}, ultimoError: null, ultimaMejora: null, ultimoChequeo: null };
 let diagnosticoTableReady;
 
@@ -189,12 +191,16 @@ async function recordProviderResult(env, diagnostics, provider, success, elapsed
   const stats = diagnostics.providers[provider] || {
     intentos: 0, exitos: 0, fallos: 0, fallosSeguidos: 0, latenciaTotalMs: 0, cooldownHasta: null,
   };
+  stats.latenciaExitosaTotalMs ||= 0;
+  stats.muestrasLatenciaExitosa ||= 0;
   stats.intentos += 1;
   stats.latenciaTotalMs += elapsedMs;
   stats.ultimoIntento = new Date().toISOString();
   stats.ultimoStatus = status;
   if (success) {
     stats.exitos += 1;
+    stats.latenciaExitosaTotalMs += elapsedMs;
+    stats.muestrasLatenciaExitosa += 1;
     stats.fallosSeguidos = 0;
     stats.cooldownHasta = null;
     stats.ultimoError = null;
@@ -203,12 +209,33 @@ async function recordProviderResult(env, diagnostics, provider, success, elapsed
     stats.fallosSeguidos += 1;
     stats.ultimoError = error || "No se pudo conectar";
     diagnostics.ultimoError = { proveedor: provider, mensaje: stats.ultimoError, fecha: stats.ultimoIntento };
+    const cutoff = Date.now() - ERROR_HISTORY_DAYS * 24 * 60 * 60 * 1000;
+    diagnostics.erroresRecientes = (Array.isArray(diagnostics.erroresRecientes) ? diagnostics.erroresRecientes : [])
+      .filter((entry) => Date.parse(entry.fecha) >= cutoff)
+      .concat({ proveedor: provider, mensaje: stats.ultimoError, fecha: stats.ultimoIntento })
+      .slice(-ERROR_HISTORY_LIMIT);
     if (stats.fallosSeguidos >= PROVIDER_FAILURE_LIMIT) {
       stats.cooldownHasta = new Date(Date.now() + PROVIDER_COOLDOWN_MS).toISOString();
     }
   }
   diagnostics.providers[provider] = stats;
   await saveDiagnostico(env);
+  if (!success && shouldCreateAutoFix(error || "No se pudo conectar", diagnostics.erroresRecientes, diagnostics.erroresPropuestos)) {
+    try {
+      const proposal = buildAutoFixProposal(diagnostics, error || "No se pudo conectar");
+      const pullRequest = await createAutoFixPullRequest(env, proposal);
+      const errorKey = normalizeError(error || "No se pudo conectar");
+      diagnostics.erroresPropuestos = [...(diagnostics.erroresPropuestos || []), errorKey].slice(-50);
+      diagnostics.ultimaMejora = {
+        fecha: new Date().toISOString(),
+        resumen: `PR de propuesta creado para un error repetido ${proposal.errorRepetido.cantidad} veces.`,
+        propuesta: pullRequest,
+      };
+      await saveDiagnostico(env);
+    } catch (proposalError) {
+      console.error("No se pudo crear el PR de auto-mejora:", proposalError.message);
+    }
+  }
 }
 
 function providerIsAvailable(provider, diagnostics) {
@@ -229,7 +256,7 @@ function diagnosticsReply(env, diagnostics) {
   const lastError = diagnostics.ultimoError
     ? `${diagnostics.ultimoError.proveedor}: ${diagnostics.ultimoError.mensaje}`
     : "Ninguno registrado.";
-  const lastImprovement = diagnostics.ultimaMejora?.resumen || "Aún no se ha realizado la revisión diaria.";
+  const lastImprovement = diagnostics.ultimaMejora?.resumen || "Aún no hay propuestas de auto-mejora.";
   return `Estado de JARVIS\nProveedores:\n${providerStatus}\nÚltimo error: ${lastError}\nÚltima mejora: ${lastImprovement}`;
 }
 
@@ -293,26 +320,6 @@ async function handleChat(request, env) {
   return json({ reply: `${CHAT_FALLBACK_REPLY}\n${detalle || "No hay llaves configuradas."}`, errores });
 }
 
-async function autoMejora(env) {
-  const diagnostics = await loadDiagnostico(env);
-  const today = new Date().toISOString().slice(0, 10);
-  if (diagnostics.ultimoChequeo === today) return diagnostics.ultimaMejora;
-
-  const stats = Object.entries(diagnostics.providers);
-  const fastest = stats
-    .filter(([, item]) => item.exitos > 0)
-    .sort((a, b) => a[1].latenciaTotalMs / a[1].exitos - b[1].latenciaTotalMs / b[1].exitos)[0];
-  const mostFailures = stats.sort((a, b) => b[1].fallos - a[1].fallos)[0];
-  const resumen = [
-    fastest ? `Más rápido: ${fastest[0]} (${Math.round(fastest[1].latenciaTotalMs / fastest[1].exitos)} ms promedio)` : "Sin respuestas exitosas para comparar.",
-    mostFailures && mostFailures[1].fallos ? `Más fallos: ${mostFailures[0]} (${mostFailures[1].fallos})` : "Sin fallos registrados.",
-  ].join(" ");
-  diagnostics.ultimaMejora = { fecha: new Date().toISOString(), resumen };
-  diagnostics.ultimoChequeo = today;
-  await saveDiagnostico(env);
-  return diagnostics.ultimaMejora;
-}
-
 function decodeGitHubContent(encoded) {
   const binary = atob(String(encoded || "").replace(/\s/g, ""));
   return new TextDecoder().decode(Uint8Array.from(binary, (character) => character.charCodeAt(0)));
@@ -338,6 +345,170 @@ async function githubJson(url, token, options = {}) {
   const data = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(`GitHub respondió HTTP ${response.status}.`);
   return data;
+}
+
+function normalizeError(error) {
+  return String(error || "").replace(/\s+/g, " ").trim().toLowerCase().slice(0, 200);
+}
+
+export function shouldCreateAutoFix(error, recentErrors = [], proposedErrors = [], now = Date.now()) {
+  const key = normalizeError(error);
+  if (!key) return false;
+  const cutoff = now - ERROR_HISTORY_DAYS * 24 * 60 * 60 * 1000;
+  const occurrences = (Array.isArray(recentErrors) ? recentErrors : []).filter((entry) => {
+    const timestamp = Date.parse(entry.fecha);
+    return Number.isFinite(timestamp)
+      && timestamp >= cutoff
+      && normalizeError(entry.mensaje) === key;
+  }).length;
+  const alreadyProposed = Array.isArray(proposedErrors) && proposedErrors.includes(key);
+  return occurrences >= PROVIDER_FAILURE_LIMIT && !alreadyProposed;
+}
+
+function buildAutoFixProposal(diagnostics, error) {
+  const providers = Object.entries(diagnostics.providers || {});
+  const mostFailures = providers
+    .filter(([, stats]) => Number(stats.fallos) > 0)
+    .sort((a, b) => Number(b[1].fallos) - Number(a[1].fallos))[0];
+  const slowest = providers
+    .map(([name, stats]) => ({
+      name,
+      samples: Number(stats.muestrasLatenciaExitosa) || 0,
+      average: Number(stats.muestrasLatenciaExitosa)
+        ? Number(stats.latenciaExitosaTotalMs || 0) / Number(stats.muestrasLatenciaExitosa)
+        : null,
+    }))
+    .filter((item) => item.samples > 0)
+    .sort((a, b) => b.average - a.average)[0];
+  const message = String(error).replace(/\s+/g, " ").trim().slice(0, 200);
+  const occurrences = (diagnostics.erroresRecientes || [])
+    .filter((entry) => normalizeError(entry.mensaje) === normalizeError(message)).length;
+  const providerText = mostFailures
+    ? `${mostFailures[0]} (${mostFailures[1].fallos} fallos registrados)`
+    : "Sin fallos registrados";
+  const latencyText = slowest
+    ? `${slowest.name} (${Math.round(slowest.average)} ms promedio; ${slowest.samples} respuestas)`
+    : "Sin respuestas exitosas para comparar";
+  return {
+    fecha: new Date().toISOString().slice(0, 10),
+    error: message,
+    errorRepetido: { mensaje: message, cantidad: occurrences },
+    proveedorConMasFallos: providerText,
+    respuestaMasLenta: latencyText,
+    mejora: "Revisar el error repetido. No cambiar código sin una solución segura y determinista.",
+  };
+}
+
+async function getGitHubFile(api, path, ref, token) {
+  try {
+    return await githubJson(`${api}/contents/${path}?ref=${encodeURIComponent(ref)}`, token);
+  } catch (error) {
+    if (String(error.message).includes("HTTP 404")) return null;
+    throw error;
+  }
+}
+
+function appendMemoryEntry(content, date, text) {
+  const marker = `- ${date}: propuesta por error repetido`;
+  if (content.includes(marker)) return content;
+  const heading = "## Cambios realizados";
+  const headingIndex = content.indexOf(heading);
+  if (headingIndex < 0) return `${content.trimEnd()}\n\n${heading}\n${marker}; ${text}.\n`;
+  const bodyStart = headingIndex + heading.length;
+  const nextHeading = content.indexOf("\n## ", bodyStart);
+  const insertAt = nextHeading < 0 ? content.length : nextHeading;
+  return `${content.slice(0, insertAt).trimEnd()}\n${marker}; ${text}.\n${content.slice(insertAt)}`;
+}
+
+async function updateBranchFile(api, branch, path, token, update) {
+  const file = await getGitHubFile(api, path, branch, token);
+  const existing = file ? decodeGitHubContent(file.content) : "";
+  const content = update(existing);
+  if (content === existing) return false;
+  await githubJson(`${api}/contents/${path}`, token, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      message: `Actualiza ${path} por error repetido`,
+      content: encodeGitHubContent(content),
+      ...(file ? { sha: file.sha } : {}),
+      branch,
+    }),
+  });
+  return true;
+}
+
+async function createAutoFixPullRequest(env, review) {
+  const token = String(env.GITHUB_TOKEN || "").trim();
+  if (!token) throw new Error("Falta configurar la credencial de GitHub para publicar revisiones.");
+  const repo = "saitosan283-collab/jarvis-perfecto-";
+  const [owner] = repo.split("/");
+  const api = `https://api.github.com/repos/${repo}`;
+
+  const memoryFile = await getGitHubFile(api, "MEMORIA.md", "main", token);
+  if (!memoryFile) throw new Error("No se encontró MEMORIA.md en main; se omitió la propuesta.");
+  const memory = decodeGitHubContent(memoryFile.content);
+  const branch = `auto-fix-${review.fecha}`;
+  try {
+    await githubJson(`${api}/git/ref/heads/${branch}`, token);
+  } catch (error) {
+    if (!String(error.message).includes("HTTP 404")) throw error;
+    const main = await githubJson(`${api}/git/ref/heads/main`, token);
+    await githubJson(`${api}/git/refs`, token, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ref: `refs/heads/${branch}`, sha: main.object.sha }),
+    });
+  }
+
+  const safeError = String(review.error).replace(/\s+/g, " ").trim().slice(0, 200);
+  const marker = `## ${review.fecha}`;
+  await updateBranchFile(api, branch, "MEJORAS.md", token, (existing) => {
+    if (existing.includes(marker)) return existing;
+    const entry = [
+      marker,
+      `- Error: ${safeError}.`,
+      `- Proveedor con más fallos: ${review.proveedorConMasFallos}.`,
+      `- Respuesta más lenta: ${review.respuestaMasLenta}.`,
+      `- Mejora propuesta: ${review.mejora}`,
+    ].join("\n");
+    return `${existing.trimEnd()}\n\n${entry}\n`;
+  });
+  await updateBranchFile(api, branch, "MEMORIA.md", token, (existing) => {
+    return appendMemoryEntry(
+      existing || memory,
+      review.fecha,
+      `se guardó una propuesta basada en el error «${safeError}»; no se modificó código. Se conservaron las preferencias y límites ya registrados`
+    );
+  });
+
+  const openPulls = await githubJson(
+    `${api}/pulls?state=open&head=${encodeURIComponent(`${owner}:${branch}`)}&base=main`,
+    token
+  );
+  if (openPulls.length) return { branch, url: openPulls[0].html_url, existing: true };
+  const title = `Auto-fix ${review.fecha}: propuesta para error repetido`;
+  const body = [
+    "## Error encontrado",
+    safeError,
+    "",
+    "## Qué cambió",
+    `Se añadió el diagnóstico del ${review.fecha} a MEJORAS.md y se anotó la propuesta en MEMORIA.md. No se modificó código.`,
+    "",
+    "## Por qué es mejor",
+    `${review.mejora} La memoria se leyó antes de preparar esta propuesta y se conserva la aprobación humana antes de cualquier cambio de código.`,
+    "",
+    `Proveedor con más fallos: ${review.proveedorConMasFallos}.`,
+    `Respuesta más lenta: ${review.respuestaMasLenta}.`,
+    "",
+    "Este PR no se fusiona automáticamente.",
+  ].join("\n");
+  const pull = await githubJson(`${api}/pulls`, token, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ title, head: branch, base: "main", body }),
+  });
+  return { branch, url: pull.html_url, existing: false };
 }
 
 async function autoMejoraCodigo(env) {
@@ -1571,9 +1742,6 @@ export default {
   async scheduled(controller, env, ctx) {
     ctx.waitUntil(runAgentSchedule(env, controller.cron).catch(async (error) => {
       await logWorkerError(env, error);
-    }));
-    ctx.waitUntil(autoMejora(env).catch((error) => {
-      console.error("Falló la revisión diaria de autoMejora:", error);
     }));
   },
 };
