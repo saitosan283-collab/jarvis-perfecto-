@@ -756,6 +756,116 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
     if (currentScreen === "chat") renderChat();
   }
 
+  let improvementMode = false;
+  let improvementBusy = false;
+  let pendingImprovement = null;
+
+  function setImprovementMode(enabled) {
+    improvementMode = Boolean(enabled) && !pendingImprovement && !improvementBusy;
+    const button = $("btn-improvement-mode");
+    const input = $("ask-input");
+    if (button) {
+      button.textContent = improvementMode ? "Cancelar mejora" : "Mejorar app";
+      button.setAttribute("aria-pressed", String(improvementMode));
+      button.disabled = Boolean(pendingImprovement || improvementBusy);
+    }
+    if (input) {
+      input.placeholder = improvementMode ? "Describe qué quieres mejorar..." : "Pregunta a JARVIS...";
+      input.setAttribute("aria-label", improvementMode ? "Describe qué quieres mejorar" : "Pregunta a JARVIS");
+      if (improvementMode) input.focus();
+    }
+  }
+
+  function renderImprovementReview(proposal) {
+    const review = $("improvement-review");
+    if (!review) return;
+    $("improvement-summary").textContent = proposal.summary;
+    $("improvement-file").textContent = `Archivo: ${proposal.path} · Rama: ${proposal.branch}`;
+    $("improvement-original").textContent = proposal.original;
+    $("improvement-updated").textContent = proposal.updated;
+    review.hidden = false;
+  }
+
+  function clearImprovementReview() {
+    pendingImprovement = null;
+    const review = $("improvement-review");
+    if (review) review.hidden = true;
+    $("improvement-original").textContent = "";
+    $("improvement-updated").textContent = "";
+    setImprovementMode(false);
+  }
+
+  async function requestCodeImprovement(prompt) {
+    if (improvementBusy || pendingImprovement) return;
+    improvementBusy = true;
+    setImprovementMode(false);
+    pushChat("user", prompt);
+    const status = $("chat-status");
+    const submit = $("btn-send");
+    const modeButton = $("btn-improvement-mode");
+    if (status) status.textContent = "Preparando una propuesta para revisar; todavía no se guardará nada.";
+    if (submit) submit.disabled = true;
+    if (modeButton) modeButton.disabled = true;
+    try {
+      const result = await apiRequest("/api/mejoras/proponer", {
+        method: "POST",
+        body: JSON.stringify({ request: prompt }),
+      });
+      if (!result.proposal) throw new Error("No se recibió una propuesta válida.");
+      pendingImprovement = result.proposal;
+      renderImprovementReview(pendingImprovement);
+      pushChat("model", `Preparé un cambio para ${pendingImprovement.path}. Revisa el contenido antes de aceptar; todavía no se ha hecho ningún commit.`);
+      if (status) status.textContent = "Revisa el cambio y elige «Aceptar y crear PR» o «Cancelar».";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo preparar la mejora.";
+      pushChat("model", message);
+      if (status) status.textContent = "No se creó ningún cambio.";
+    } finally {
+      improvementBusy = false;
+      if (submit) submit.disabled = false;
+      setImprovementMode(false);
+    }
+  }
+
+  async function confirmCodeImprovement() {
+    if (!pendingImprovement || improvementBusy) return;
+    improvementBusy = true;
+    const status = $("chat-status");
+    const accept = $("improvement-accept");
+    const cancel = $("improvement-cancel");
+    if (accept) accept.disabled = true;
+    if (cancel) cancel.disabled = true;
+    if (status) status.textContent = "Publicando la propuesta aprobada en GitHub...";
+    try {
+      const result = await apiRequest("/api/mejoras/confirmar", {
+        method: "POST",
+        body: JSON.stringify({ proposal: pendingImprovement }),
+      });
+      clearImprovementReview();
+      pushChat("model", `Mejora publicada en la rama ${result.branch} y PR creado: ${result.pullRequestUrl}`);
+      if (status) status.textContent = "PR creado en GitHub.";
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "No se pudo publicar la mejora.";
+      pushChat("model", message);
+      if (status) status.textContent = "La propuesta sigue pendiente; revisa GitHub antes de volver a aceptar.";
+    } finally {
+      improvementBusy = false;
+      if (accept) accept.disabled = false;
+      if (cancel) cancel.disabled = false;
+      setImprovementMode(false);
+    }
+  }
+
+  $("btn-improvement-mode")?.addEventListener("click", () => {
+    setImprovementMode(!improvementMode);
+  });
+  $("improvement-accept")?.addEventListener("click", confirmCodeImprovement);
+  $("improvement-cancel")?.addEventListener("click", () => {
+    if (improvementBusy) return;
+    clearImprovementReview();
+    if ($("chat-status")) $("chat-status").textContent = "Propuesta cancelada; no se guardó ningún cambio.";
+  });
+
   let audioCtx, audioSource, voiceTurn = 0;
   function unlockAudio() {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
@@ -912,7 +1022,8 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
     if (!val.trim()) return;
     primeAudio();
     if (input) input.value = "";
-    sendToJarvis(val);
+    if (improvementMode) requestCodeImprovement(val);
+    else sendToJarvis(val);
   });
 
   $("btn-clear-chat")?.addEventListener("click", () => {

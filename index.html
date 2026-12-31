@@ -666,6 +666,7 @@
             <h1>JARVIS CHAT</h1>
             <small id="chat-mode-tag">NÚCLEO INTELIGENTE EN LÍNEA</small>
           </div>
+          <button class="btn-neon-blue" type="button" id="btn-improvement-mode" aria-pressed="false" style="width:auto;padding:8px 10px;font-size:10px">Mejorar app</button>
           <button class="icon-orb" type="button" id="btn-clear-chat" aria-label="Limpiar chat">
             <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18M8 6V4h8v2M19 6l-1 14H6L5 6"/></svg>
           </button>
@@ -674,6 +675,22 @@
         <div class="chat-feed" id="chat-feed"></div>
         <p class="chat-status" id="chat-status" role="status"></p>
         <p class="chat-status" id="voice-status" role="status" aria-live="polite"></p>
+        <section class="glass-panel" id="improvement-review" aria-label="Revisión de mejora" hidden>
+          <h2>Cambio propuesto</h2>
+          <p id="improvement-summary"></p>
+          <p id="improvement-file"></p>
+          <details open>
+            <summary>Revisar contenido original y propuesto</summary>
+            <h3>Antes</h3>
+            <pre id="improvement-original" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+            <h3>Después</h3>
+            <pre id="improvement-updated" style="max-height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere"></pre>
+          </details>
+          <div class="task-add-row">
+            <button class="btn-neon-blue" type="button" id="improvement-accept">Aceptar y crear PR</button>
+            <button class="gold-chip-btn" type="button" id="improvement-cancel">Cancelar</button>
+          </div>
+        </section>
       </section>
 
       <section id="recordatorios" class="screen" aria-label="Recordatorios" hidden>
@@ -1422,6 +1439,6 @@
   <script src="reactor.js?v=9"></script>
   <script src="panel-maestro-fx.js?v=9"></script>
   <script src="jarvis-agentes.js?v=1"></script>
-  <script src="app.js?v=14"></script>
+  <script src="app.js?v=15"></script>
 </body>
 </html>
