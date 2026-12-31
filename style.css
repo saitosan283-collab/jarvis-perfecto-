@@ -163,7 +163,7 @@ body.theme-light .hud-vignette {
   overflow-y: auto;
   overflow-x: hidden;
   scrollbar-width: none;
-  padding: calc(10px + var(--safe-t)) 14px calc(134px + var(--safe-b));
+  padding: calc(10px + var(--safe-t)) 14px calc(122px + var(--safe-b));
 }
 
 .screen-viewport::-webkit-scrollbar {
@@ -909,12 +909,19 @@ body.theme-light .module-glass {
   align-items: center;
   justify-content: center;
   gap: 7px;
-  padding: 6px 0 2px;
+  padding: 8px 4px 3px;
   font-family: var(--font-hud);
   font-size: 11px;
-  letter-spacing: 0.08em;
+  letter-spacing: 0.055em;
   color: var(--text-dim);
   text-transform: uppercase;
+}
+
+.mod-footer-hint span:last-child {
+  min-width: 0;
+  text-align: center;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
 }
 
 .hint-dot {
@@ -3129,7 +3136,9 @@ body.theme-light .hud-modal {
 
 .api-open-btn {
   width: 100%;
-  min-height: 40px;
+  min-height: 44px;
+  flex: 0 0 auto;
+  padding: 9px 14px;
   border-radius: 12px;
   font-family: var(--font-hud);
   font-weight: 700;
