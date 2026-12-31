@@ -73,7 +73,7 @@ function getApiKey(env) {
   return [...new Set(keys)];
 }
 
-async function fetchGemini(apiKeys, body, model = "gemini-2.0-flash") {
+async function fetchGemini(apiKeys, body, model = "gemini-flash-latest") {
   let response;
   let lastError;
   for (const apiKey of apiKeys) {
@@ -109,75 +109,67 @@ async function handleChat(request, env) {
   const system = estilos[body?.voice] || estilos.jarvis;
   if (!message) return json({ reply: "Escribe un mensaje para que pueda ayudarte." });
 
-  const apiKeys = getApiKey(env);
+  const errores = [];
   const providers = [
-    {
-      name: "OpenRouter",
-      key: String(env.OPENROUTER_API_KEY || "").trim(),
-      url: "https://openrouter.ai/api/v1/chat/completions",
-      model: "openai/gpt-4o-mini",
-    },
-    {
-      name: "OpenAI",
-      key: String(env.OPENAI_API_KEY || "").trim(),
-      url: "https://api.openai.com/v1/chat/completions",
-      model: "gpt-4o-mini",
-    },
-    {
-      name: "Groq",
-      key: String(env.GROQ_API_KEY || "").trim(),
-      url: "https://api.groq.com/openai/v1/chat/completions",
-      model: "llama-3.3-70b-versatile",
-    },
-  ].filter((provider) => provider.key);
+    ["Groq", env.GROQ_API_KEY, "https://api.groq.com/openai/v1/chat/completions", env.GROQ_MODEL || "openai/gpt-oss-120b"],
+    ["Gemini", getApiKey(env)[0], null, env.GEMINI_MODEL || "gemini-flash-latest"],
+    ["OpenRouter", env.OPENROUTER_API_KEY, "https://openrouter.ai/api/v1/chat/completions", env.OPENROUTER_MODEL || "openrouter/free"],
+    ["OpenAI", env.OPENAI_API_KEY, "https://api.openai.com/v1/chat/completions", "gpt-4o-mini"],
+  ].filter(([, key]) => key);
 
-  for (const provider of providers) {
+  for (const [proveedor, key, url, modelo] of providers) {
     try {
-      const response = await fetch(provider.url, {
-        method: "POST",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${provider.key}`,
-        },
-        body: JSON.stringify({
-          model: provider.model,
-          messages: [
-            { role: "system", content: system },
-            { role: "user", content: message },
-          ],
-        }),
-      });
-      const data = await response.json().catch(() => ({}));
-      const reply = data?.choices?.[0]?.message?.content?.trim();
-      if (response.ok && reply) return json({ reply });
-      console.error(`${provider.name} chat request failed:`, response.status);
-    } catch (error) {
-      console.error(`${provider.name} chat request failed:`, error);
+      const res = url
+        ? await fetch(url, {
+            method: "POST",
+            headers: { "Content-Type": "application/json", Authorization: `Bearer ${String(key).trim()}` },
+            body: JSON.stringify({ model: modelo, messages: [{ role: "system", content: system }, { role: "user", content: message }] }),
+          })
+        : await fetchGemini(getApiKey(env), {
+            systemInstruction: { parts: [{ text: system }] },
+            contents: [{ role: "user", parts: [{ text: message }] }],
+          }, modelo);
+      const data = await res.json().catch(() => ({}));
+      const reply = url
+        ? data?.choices?.[0]?.message?.content?.trim()
+        : data?.candidates?.[0]?.content?.parts?.map((p) => p.text || "").join("").trim();
+      if (res.ok && reply) return json({ reply, proveedor, modelo, errores });
+      const error = String(data?.error?.message || "Respuesta vacía")
+        .split(String(key).trim()).join("[oculto]")
+        .replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]")
+        .slice(0, 200);
+      errores.push({ proveedor, modelo, status: res.status, error });
+    } catch (e) {
+      errores.push({ proveedor, modelo, status: 0, error: "No se pudo conectar" });
     }
   }
 
-  if (apiKeys.length) {
+  const geminiKeys = getApiKey(env);
+  const geminiModel = env.GEMINI_MODEL || "gemini-flash-latest";
+  if (geminiKeys.length) {
     try {
-      const response = await fetchGemini(apiKeys, {
-        systemInstruction: {
-          parts: [{ text: system }],
-        },
+      const geminiResponse = await fetchGemini(geminiKeys, {
+        systemInstruction: { parts: [{ text: system }] },
         contents: [{ role: "user", parts: [{ text: message }] }],
-      });
-      const data = await response.json().catch(() => ({}));
-      const reply = data?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
-      if (response.ok && reply) return json({ reply });
-      console.error("Gemini chat request failed:", response.status);
-    } catch (error) {
-      console.error("Gemini chat request failed:", error);
+      }, geminiModel);
+      const geminiData = await geminiResponse.json().catch(() => ({}));
+      const reply = geminiData?.candidates?.[0]?.content?.parts?.map((part) => part.text || "").join("").trim();
+      if (geminiResponse.ok && reply) {
+        return json({ reply, proveedor: "Gemini", modelo: geminiModel, errores });
+      }
+      let error = String(geminiData?.error?.message || "Respuesta vacía");
+      for (const key of geminiKeys) error = error.split(key).join("[oculto]");
+      error = error.replace(/(gsk_|sk-|AIza|org_)[\w-]{8,}/g, "[oculto]").slice(0, 200);
+      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: geminiResponse.status, error });
+    } catch {
+      errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No se pudo conectar" });
     }
+  } else {
+    errores.push({ proveedor: "Gemini", modelo: geminiModel, status: 0, error: "No hay llaves Gemini configuradas." });
   }
 
-  if (!providers.length && !apiKeys.length) {
-    console.error("Chat AI unavailable: configure OPENROUTER_API_KEY, OPENAI_API_KEY, GROQ_API_KEY, or GEMINI_API_KEY.");
-    return json({ reply: CHAT_MISSING_KEY_REPLY });
-  }
-  return json({ reply: CHAT_FALLBACK_REPLY });
+  const detalle = errores.map((e) => `${e.proveedor} (HTTP ${e.status}): ${e.error}`).join("\n");
+  return json({ reply: `${CHAT_FALLBACK_REPLY}\n${detalle || "No hay llaves configuradas."}`, errores });
 }
 
 // ---------- Safe D1 Helpers ----------
@@ -863,7 +855,15 @@ export default {
 
     // 3) Salud pública mínima sin datos sensibles
     if ((path === "/" || path === "/health") && method === "GET") {
-      return json({ status: "online" });
+      return json({
+        status: "online",
+        version: "diagnostico-1",
+        llaves: {
+          GROQ_API_KEY: Boolean(env.GROQ_API_KEY),
+          GEMINI_API_KEY: getApiKey(env).length > 0,
+          OPENROUTER_API_KEY: Boolean(env.OPENROUTER_API_KEY),
+        },
+      });
     }
 
     if (path === "/tts") {
