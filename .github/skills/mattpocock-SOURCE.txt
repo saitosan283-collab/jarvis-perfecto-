@@ -1,0 +1,10 @@
+Source: https://github.com/mattpocock/skills
+Revision: 558baad362af1352fb24c7998d758ba15ed8d581
+
+Only the selected Copilot-compatible skills were copied:
+- `engineering/tdd` (including its `mocking.md` and `tests.md` references)
+- `productivity/grilling`
+- `productivity/grill-me`
+- `engineering/code-review`
+
+The upstream MIT license is included as `mattpocock-LICENSE`.
