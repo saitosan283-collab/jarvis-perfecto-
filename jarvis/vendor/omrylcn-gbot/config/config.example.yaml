@@ -1,0 +1,169 @@
+# GBot Configuration — Example Template
+#
+# Copy this file to config/config.yaml and fill in your secrets.
+# config.yaml is gitignored — never commit real credentials.
+#
+# Secret values can also be set via .env (GBOT_ prefix) or environment variables.
+# Priority: env vars > .env file > YAML > defaults
+
+assistant:
+  name: "GBot"
+  owner:
+    username: "owner"
+    name: "Owner"
+    password: "owner"  # initial owner password — change after first login
+  workspace: ./workspace
+  model: "openrouter/google/gemini-3-flash-preview"
+  temperature: 0.7
+  thinking: true
+  session_token_limit: 30000
+  max_iterations: 20
+  tools: ["*"]
+  # system_prompt: "You are GBot — a helpful AI assistant."
+  # ^ If set, overrides AGENT.md (higher priority)
+
+  context_priorities:                # Faz 22J-C — per-layer token budgets
+    # Defaults shown — uncomment to override.
+    # identity: 500
+    # agent_memory: 500
+    # user_context: 6000             # was 1500; bumped for the living wiki
+    # session_summary: 1000
+    # skills: 1000
+    # tool_definitions_target: 2500  # informational only
+    # user_context_sub:
+    #   wiki_index: 400
+    #   pinned_pages: 1100
+    #   dynamic_pages: 2200
+    #   learned: 1500
+    #   relationships: 750
+    #   explicit: 500
+    #   style: 250
+
+providers:
+  # API keys are read from .env (OPENROUTER_API_KEY, OPENAI_API_KEY, etc.)
+  # Leave empty here — env vars take priority. Only override below if you
+  # want a key hardcoded (NOT recommended for committed config).
+  anthropic:
+    api_key: ""
+  openrouter:
+    api_key: ""
+  openai:
+    api_key: ""
+
+channels:
+  telegram:
+    enabled: true
+    allow_from: []                         # Telegram user IDs (optional whitelist)
+  whatsapp:
+    enabled: false
+    waha_url: "http://waha:3000"
+    session: "default"
+    api_key: ""                            # WAHA instance API key — set via WAHA_API_KEY in .env
+    respond_to_dm: true
+    monitor_dm: true
+    allowed_groups:
+      - "YOUR_GROUP_ID@g.us"
+    allowed_dms:
+      "PHONE_NUMBER": "Name"
+  # discord:
+  #   enabled: false
+
+# rag:
+#   embedding_model: "intfloat/multilingual-e5-small"
+#   data_source: ./data/items.json
+#   index_path: ./data/faiss_index
+#   text_template: "{title}. {description}. Category: {category}."
+#   id_field: "id"
+
+tools:
+  shell:
+    timeout: 60
+    restrict_to_workspace: true
+  web:
+    fetch_shortcuts:
+      gold: "https://api.genelpara.com/json/?list=altin&sembol=GA,C,Q,Y"
+      currency: "https://api.genelpara.com/json/?list=doviz&sembol=USD,EUR,GBP"
+      "weather:istanbul": "https://api.open-meteo.com/v1/forecast?latitude=41.01&longitude=28.98&current=temperature_2m,weather_code,wind_speed_10m,relative_humidity_2m&timezone=auto"
+      earthquake: "https://api.orhanaydogdu.com.tr/deprem/kandilli/live"
+      news: "https://news.google.com/rss?hl=tr&gl=TR&ceid=TR:tr"
+
+auth:
+  jwt_secret_key: ""                       # empty = auth disabled. Set 32+ chars (or set GBOT_AUTH__JWT_SECRET_KEY env var) to enable JWT auth
+  access_token_expire_minutes: 1440
+  rate_limit:
+    enabled: true
+    requests_per_minute: 60
+
+background:
+  cron:
+    enabled: true
+  heartbeat:
+    enabled: false
+    interval_s: 1800
+  delegation:
+    model: "openrouter/google/gemini-3-flash-preview"
+
+memory:
+  enabled: true
+  model: ""                          # extraction LLM — empty = assistant.model
+  extraction_every_n: 5              # extract facts every N user messages
+  max_facts_per_user: 500
+  embedding:
+    provider: "openrouter"           # openrouter | local
+    model: "google/gemini-embedding-001"
+    dimension: 3072
+  update:
+    strategy: "llm"                  # llm (default) | cascading | threshold_only
+    model: ""                        # AUDN decision model — empty = assistant.model
+    noop_threshold: 0.90             # threshold_only/cascading: duplicate skip
+    add_threshold: 0.65              # threshold_only/cascading: auto add
+  retrieval:                         # Faz 22D — semantic search gating
+    max_distance: 0.45               # cosine ceiling (0.0 = identical, 2.0 = opposite); null = no gate
+    top_k_candidates: 20             # broad pool fed into rerank
+    top_k_final: 10                  # how many enter context after rerank
+  relations:                         # Faz 22D — backlinks injection
+    enabled: true
+    max_entities_per_turn: 3
+    max_relations_per_entity: 8
+  maintenance:                       # Faz 22E Step 2 — automatic decay + cleanup
+    enabled: true
+    daily_cron: "0 4 * * *"          # daily 04:00: decay + stale recompile + orphan cleanup
+    weekly_cron: "30 4 * * 0"        # Sunday 04:30: relations dedup catch-up
+  entity_pages:                      # Faz 22D — Karpathy LLM-Wiki entity pages
+    enabled: false                   # default-off; turn on after some facts accumulate
+    model: "openrouter/openai/gpt-4o-mini"
+    debounce_seconds: 60             # coalesce rapid mentions before compile
+    min_facts_for_page: 3
+    min_relations_for_page: 2
+    max_input_tokens: 1000
+    max_output_tokens: 200            # legacy fallback (small bucket)
+    max_pages_in_context: 3           # legacy — overridden by len(pinned) + dynamic_top_k
+    # Faz 22J — Living wiki
+    pinned: ["owner"]                 # always present in context
+    incremental_enabled: true         # update existing page with delta facts
+    incremental_max_delta: 5          # >N facts → fall back to full compile
+    lint_enabled: true                # weekly contradiction/stale-citation sweep
+    max_ripple_per_extraction: 12     # 1 fact → up to N page enqueues
+    # Adaptive size by entity weight bucket (highest matching wins)
+    size_buckets:
+      small:  { weight_max: 2.0,   max_tokens: 200 }
+      medium: { weight_max: 8.0,   max_tokens: 600 }
+      large:  { weight_max: 20.0,  max_tokens: 1500 }
+      owner:  { weight_max: 9999.0, max_tokens: 3000 }
+    # Faz 22J-B — Dynamic retrieval
+    dynamic_top_k: 4                  # non-pinned pages selected by scorer
+    wiki_index_enabled: true
+    wiki_index_group_by_type: true
+    scoring:
+      alpha_direct: 2.0
+      beta_semantic: 1.5
+      gamma_backlink: 1.0
+      delta_graph: 0.5
+      epsilon_recency: 0.3
+      recency_half_life_days: 14
+  obsidian_sync:                     # Faz 22G Aşama 4 — entity pages → markdown export
+    enabled: false                   # opt-in; needs entity_pages.enabled=true to be useful
+    vault_path: "/app/data/obsidian" # written under this directory as <user>/<entity>.md
+    sync_cron: "0 * * * *"           # every hour
+    include_archived: false
+    include_stale: false

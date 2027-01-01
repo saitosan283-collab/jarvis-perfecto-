@@ -1,0 +1,88 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Video Translator",
+  "icon_name": "translate-ai-2",
+  "bridge": "nodejs",
+  "version": "1.0.1",
+  "description": "Download videos, translate transcripts and dub the audio.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "workflow": [
+    "download_video",
+    "extract_audio",
+    "music_audio_toolkit_skill:split_instrumental_vocal",
+    "music_audio_toolkit_skill:transcribe_audio",
+    "translate_transcription",
+    "get_speakers_references",
+    "detect_genders",
+    "create_new_audio",
+    "merge_audio"
+  ],
+  "actions": {
+    "download_video": {
+      "type": "logic",
+      "description": "Download a video from a URL for translation.",
+      "parameters": {
+        "video_url": {
+          "type": "string",
+          "description": "The URL of the video to download (YouTube, Twitch, etc.)."
+        },
+        "target_language": {
+          "type": "string",
+          "description": "The target language ISO 639-1 code (e.g., 'zh', 'es', 'fr')."
+        },
+        "quality": {
+          "type": "string",
+          "enum": ["worst", "best", "720p", "1080p", "480p"],
+          "description": "The video quality to download (optional, defaults to 'best')."
+        }
+      },
+      "optional_parameters": ["quality"]
+    },
+    "extract_audio": {
+      "type": "logic",
+      "description": "Extract audio from a downloaded video for translation."
+    },
+    "translate_transcription": {
+      "type": "logic",
+      "description": "Translate a transcript with a language model via OpenRouter."
+    },
+    "merge_audio": {
+      "type": "logic",
+      "description": "Replace the video’s original audio with the dubbed track."
+    },
+    "get_speakers_references": {
+      "type": "logic",
+      "description": "Extract reference clips for voice cloning from the transcribed audio."
+    },
+    "detect_genders": {
+      "type": "logic",
+      "description": "Detect the gender of each speaker from the audio file for personalized translation."
+    },
+    "create_new_audio": {
+      "type": "logic",
+      "description": "Group segments and generate dubbed audio with Chatterbox ONNX voice cloning."
+    }
+  }
+}

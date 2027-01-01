@@ -1,0 +1,224 @@
+@use './control-size'
+
+.aurora-control-label
+  display: block
+  margin-bottom: var(--space-sm)
+  color: var(--color-text)
+  font-size: var(--font-size-md)
+  line-height: var(--line-height-md)
+
+.aurora-segmented
+  min-width: 0
+  margin: 0
+  padding: 0
+  border: 0
+
+.aurora-tab-list
+  display: flex
+  flex-wrap: wrap
+  gap: var(--space-xs)
+  padding: var(--space-xs)
+  border-radius: var(--border-radius-md)
+  background: var(--color-surface-hover)
+
+.aurora-segmented-md .aurora-segments label > span
+  @include control-size.apply(md)
+
+.aurora-segmented-sm .aurora-segments label > span
+  @include control-size.apply(sm)
+
+.aurora-segments
+  position: relative
+  display: grid
+  grid-auto-flow: column
+  grid-auto-columns: minmax(0, 1fr)
+  gap: 0
+  padding: 0
+  overflow: hidden
+  border-radius: var(--border-radius-md)
+  background: var(--color-surface)
+
+  label
+    position: relative
+    min-width: 0
+
+    // Draw only the outside edge until a segment is selected.
+    &::after
+      position: absolute
+      inset: 0
+      padding-block: 1px
+      background: var(--gradient-secondary-button-border)
+      mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0)
+      mask-composite: exclude
+      pointer-events: none
+      content: ''
+
+    &:first-child::after
+      padding-inline-start: 1px
+      border-start-start-radius: var(--border-radius-md)
+      border-end-start-radius: var(--border-radius-md)
+
+    &:last-child::after
+      padding-inline-end: 1px
+      border-start-end-radius: var(--border-radius-md)
+      border-end-end-radius: var(--border-radius-md)
+
+    &:has(input:checked)::after
+      padding-inline: 1px
+      background: var(--gradient-accent-border)
+
+    input
+      position: absolute
+      inset: 0
+      appearance: none
+      width: 100%
+      height: 100%
+      margin: 0
+      border-radius: var(--border-radius-sm)
+      cursor: pointer
+
+      &:disabled
+        cursor: default
+
+    &:has(input:disabled)
+      opacity: .5
+
+    > span
+      display: flex
+      align-items: center
+      justify-content: center
+      box-sizing: border-box
+      height: 100%
+      color: var(--color-text)
+      pointer-events: none
+      overflow-wrap: anywhere
+      text-align: center
+      transition: background-color var(--transition-duration-main) var(--transition-timing-main), color var(--transition-duration-main) var(--transition-timing-main), box-shadow var(--transition-duration-main) var(--transition-timing-main)
+
+    input:not(:disabled):not(:checked):hover + span
+      background: var(--color-surface-hover)
+
+    input:checked + span
+      background: var(--color-primary-button)
+      color: var(--color-primary-button-text)
+
+    input:not(:disabled):checked:hover + span
+      background: var(--color-primary-button-hover)
+
+    input:not(:disabled):active + span
+      background: var(--color-surface-active)
+      box-shadow: var(--shadow-control-pressed)
+
+    input:not(:disabled):checked:active + span
+      background: var(--color-primary-button-active)
+
+    input:focus-visible
+      outline: 2px solid var(--color-accent)
+      outline-offset: -3px
+      z-index: 1
+
+      &:checked
+        outline-color: var(--color-primary-button-text)
+
+  @media (prefers-reduced-motion: reduce)
+    label span
+      transition: none
+
+.aurora-tabs
+  display: grid
+  gap: var(--space-lg)
+  min-width: 0
+
+  > [data-part='content'][data-state='closed']
+    display: none
+
+.aurora-tab-list button
+  min-height: 40px
+  padding: var(--space-sm) var(--space-md)
+  border: 0
+  border-radius: var(--border-radius-sm)
+  background: transparent
+  color: var(--color-text-secondary)
+  font: inherit
+  cursor: pointer
+
+  &[data-selected]
+    background: var(--color-accent)
+    color: var(--color-accent-contrast)
+
+  &:disabled
+    opacity: .5
+    cursor: default
+
+  &:active:not(:disabled)
+    box-shadow: var(--shadow-control-pressed)
+
+  &:focus-visible
+    outline: 2px solid var(--color-accent)
+    outline-offset: 2px
+
+.aurora-number-stepper
+  display: flex
+  align-items: center
+  gap: var(--space-sm)
+
+  > .input
+    flex: 1 1 auto
+    min-width: 0
+
+  input
+    text-align: center
+    appearance: textfield
+
+    &::-webkit-inner-spin-button,
+    &::-webkit-outer-spin-button
+      appearance: none
+      margin: 0
+
+.aurora-search-select
+  position: relative
+  min-width: 0
+
+  [data-part='control']
+    width: 100%
+
+.aurora-select-popup
+  position: relative
+  margin-top: var(--space-sm)
+  padding: var(--space-sm)
+  border: 1px solid var(--color-border)
+  border-radius: var(--border-radius-md)
+  background: var(--color-surface-elevated)
+
+.aurora-select-options
+  max-height: 240px
+
+.aurora-selection-summary
+  display: flex
+  flex-wrap: wrap
+  gap: var(--space-xs)
+  margin: 0 0 var(--space-sm)
+  padding: 0
+  list-style: none
+
+.aurora-select-option
+  display: flex
+  justify-content: space-between
+  gap: var(--space-sm)
+  min-height: 40px
+  padding: var(--space-sm) var(--space-md)
+  border-radius: var(--border-radius-sm)
+  cursor: pointer
+
+  &[data-highlighted]
+    background: var(--color-surface-hover)
+
+  &[data-state='checked']
+    background: var(--color-surface-active)
+
+  &[data-disabled]
+    opacity: .5
+    cursor: default
+
+  svg
+    display: block

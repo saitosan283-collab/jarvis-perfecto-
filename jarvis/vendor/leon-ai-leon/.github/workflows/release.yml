@@ -1,0 +1,137 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: read
+
+concurrency:
+  group: leon-release
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: Match the tag to a verified candidate
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      run: ${{ steps.verify.outputs.run }}
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          persist-credentials: false
+      - id: verify
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEON_RELEASE_DESKTOP: ${{ vars.LEON_RELEASE_DESKTOP }}
+          LEON_UNSIGNED_WINDOWS_TAG: ${{ vars.LEON_UNSIGNED_WINDOWS_TAG }}
+        run: node scripts/release/candidate.js
+
+  signing:
+    name: Sign Desktop installers
+    if: vars.LEON_RELEASE_DESKTOP == 'true'
+    needs: candidate
+    permissions:
+      contents: read
+      actions: read
+    uses: ./.github/workflows/desktop-build.yml
+    # GitHub requires the caller to name even the secrets supplied by signing environments.
+    secrets:
+      CSC_LINK: ${{ secrets.CSC_LINK }}
+      CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+      APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+      APPLE_API_KEY_P8: ${{ secrets.APPLE_API_KEY_P8 }}
+      APPLE_API_KEY_ID: ${{ secrets.APPLE_API_KEY_ID }}
+      APPLE_API_ISSUER: ${{ secrets.APPLE_API_ISSUER }}
+      SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+    with:
+      signing-only: true
+      sign-macos: true
+      sign-windows: ${{ vars.LEON_UNSIGNED_WINDOWS_TAG != github.ref_name }}
+
+  publish:
+    name: Publish verified release
+    needs: [candidate, signing]
+    if: >-
+      !cancelled() && needs.candidate.result == 'success' &&
+      (needs.signing.result == 'success' || (vars.LEON_RELEASE_DESKTOP != 'true' && needs.signing.result == 'skipped'))
+    env:
+      LEON_CANDIDATE_RUN: ${{ needs.candidate.outputs.run }}
+    environment:
+      name: release
+      deployment: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v7.0.1
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+
+      - uses: actions/setup-node@v7.1.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+
+      - name: Read verified release content
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$LEON_CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name verified-release --dir "$RUNNER_TEMP/leon-release"
+
+      - name: Read verified platform runtimes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$LEON_CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --pattern 'core-runtime-*' --dir "$RUNNER_TEMP/leon-runtimes"
+
+      - name: Read verified Quick Evals
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh run download "$LEON_CANDIDATE_RUN" --repo "$GITHUB_REPOSITORY" --name leon-quick-evals --dir "$RUNNER_TEMP/leon-release"
+
+      - uses: pnpm/action-setup@v6.1.1
+        with:
+          run_install: false
+
+      - name: Install update feed tooling
+        run: pnpm install --frozen-lockfile --ignore-scripts --prod
+
+      - name: Read verified Desktop builds
+        if: vars.LEON_RELEASE_DESKTOP == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEON_UNSIGNED_WINDOWS_TAG: ${{ vars.LEON_UNSIGNED_WINDOWS_TAG }}
+        run: |
+          for platform in linux-x64 linux-arm64 darwin-arm64 win32-x64; do
+            run="$LEON_CANDIDATE_RUN"
+            if [[ "$platform" == darwin-* || ("$platform" == win32-* && "$LEON_UNSIGNED_WINDOWS_TAG" != "$GITHUB_REF_NAME") ]]; then
+              run="$GITHUB_RUN_ID"
+            fi
+            gh run download "$run" --repo "$GITHUB_REPOSITORY" --name "desktop-release-$platform" --dir "$RUNNER_TEMP/leon-desktop/$platform"
+          done
+          echo "LEON_DESKTOP_ASSETS=$RUNNER_TEMP/leon-desktop" >> "$GITHUB_ENV"
+
+      - name: Publish completed draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LEON_RELEASE_OUTPUT: ${{ runner.temp }}/leon-release
+          LEON_RUNTIME_ASSETS: ${{ runner.temp }}/leon-runtimes
+          LEON_UNSIGNED_WINDOWS_TAG: ${{ vars.LEON_UNSIGNED_WINDOWS_TAG }}
+          LEON_RUNTIME_SIGNING_KEY: ${{ secrets.LEON_RUNTIME_SIGNING_KEY }}
+        run: node scripts/release/publish-distribution.js
+
+  archive-quick-evals:
+    needs: [candidate, publish]
+    if: ${{ !cancelled() && needs.publish.result == 'success' }}
+    uses: ./.github/workflows/archive-quick-eval.yml
+    with:
+      candidate-run: ${{ needs.candidate.outputs.run }}
+    permissions:
+      contents: write
+      actions: read

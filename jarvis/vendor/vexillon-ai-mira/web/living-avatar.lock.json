@@ -1,0 +1,26 @@
+{
+  "_comment": "Integrity pin for MIRA's OWN avatar character pack (the head model + its manifests). Since 0.404.0 these ship bundled with MIRA under CC-BY-4.0 (see assets/living-avatar/mira-character/LICENSE): the bytes are committed at assets/living-avatar/mira-character/ and embedded into the binary via include_dir!, and this lockfile pins each file's SHA-256 + size so the embedded copy is integrity-checked when it is staged into the data dir. `mira vendor-avatar` stages the MIRA head from the embedded copy by default; `--mira-release-dir <dir>` overrides it with a local pack dir (dev / refresh). signingKeySpkiB64 + destDir are used only by the scripts/vendor-living-avatar.mjs local-dir path.",
+  "name": "living-avatar",
+  "version": "1.1.1",
+  "algorithm": "sha256",
+  "signature": "ed25519",
+  "signingKeySpkiB64": "MCowBQYDK2VwAyEA4ZrNygRboZkhcN4fJktxZ0U5YQDgSR15NNpA+y/5AXQ=",
+  "destDir": "web/public/living-avatar/1.1.1",
+  "files": [
+    {
+      "file": "character/manifest.json",
+      "sha256": "34747b2152c239a6817cc95c8289fcf89cdfb48a1f9d8c21400fd0c13ace1187",
+      "bytes": 2024
+    },
+    {
+      "file": "character/mira-head-r43a-morphs.glb",
+      "sha256": "6755d1b99eff46106f90873fc0882642920ffa675ba8a4c5e8ae55a4742875cf",
+      "bytes": 11102804
+    },
+    {
+      "file": "character/svg-manifest.json",
+      "sha256": "fa9b04392e9b0510dcad8999e7ea1d7ae5ecb34bd66371a52ebffb2b12756675",
+      "bytes": 2257
+    }
+  ]
+}

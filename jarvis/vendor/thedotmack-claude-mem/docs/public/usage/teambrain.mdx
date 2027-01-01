@@ -1,0 +1,297 @@
+---
+title: "TeamBrain"
+description: "Bring your team's shared work beside your personal local workspace."
+---
+
+TeamBrain adds a shared workspace to Claude-Mem. Open **TeamBrain** beside
+**My Work** in the local viewer to see the work your teammates chose to share,
+with member and project attribution and linked findings about overlapping work.
+
+My Work remains free and local. Opening the team view does not turn on sharing,
+change the memory provider, or merge shared work into your private review queue.
+
+## Install with a TeamBrain seat
+
+Run one command and approve this computer with the account invited to your team.
+
+```bash
+npx claude-mem@latest install --teambrain '<invite-link>'
+```
+
+Already accepted the invitation? Omit the link. If you belong to several
+teams, use `--team <id>` to select one. On a fresh installation the command
+sets up the calling Codex CLI or Cursor agent when detected, otherwise Claude
+Code. Pass `--ide <agent>` to specify a different supported host.
+
+Your seat includes personal Cloud Sync. The installer keeps your existing
+memory provider. It verifies the worker connection before setting up sharing
+for new organization work. Add `--no-share` to skip team sharing setup.
+Personal sync can include existing records. This command never imports
+transcripts or backfills the team feed.
+
+## Set up or join a team
+
+Choose **Set up TeamBrain** to see the current team plan and checkout at
+[cmem.ai/teambrain/start](https://cmem.ai/teambrain/start). Team owners can invite
+people from the cloud workspace.
+
+With an invitation, run:
+
+```bash
+npx claude-mem teambrain join '<invite-link>'
+```
+
+Sign in and approve the device. The command then opens **TeamBrain sharing** in
+the local viewer (with your team’s starter folders—such as Decisions, Product,
+Engineering, Customers, Growth and Operations—pre-selected when your host
+advertises managed team folders), where you choose which folders and connected
+apps your team gets, and whether claude-mem adds context to those folders
+automatically. Your team gets nothing from this computer until you save that
+page. Over SSH, or on a machine with no browser, the command asks the same
+questions in the terminal.
+
+For a non-interactive join, sharing stays off unless you pass `--defaults` (for
+starter team folders), `--share api,web`, or `--share-all`. With `--defaults`,
+folders your team adds later are shared too; saving the sharing page shares only
+the folders you picked there. Each managed folder
+key derives from the host origin, team ID, and folder ID so renaming a team
+never orphans shares. No history, local checkouts, or connected apps are
+selected by default.
+
+Already joined with sharing off? Find your ID with `npx claude-mem teambrain status`,
+then run `npx claude-mem teambrain share --defaults --team <id>`.
+
+The command keeps your observer and provider settings. It does not switch an
+install that already syncs as a different account.
+
+Teammates capture the same way when each computer's plugin, worker and hook
+launcher match. Session start refreshes a stale launcher on Claude Code, Codex,
+T3 Code and the other hosts that run `claude-mem hook`. Join, share and backfill
+warn when they still do not match: run `npx claude-mem install` and start a new
+session.
+
+Return to the local viewer, choose **TeamBrain**, and refresh the connection.
+The membership summary shows your team and current sharing choice. An empty
+project selection means no projects; it is different from sharing all projects.
+
+## Choose folders and connected apps
+
+Open **Workspace**, then **TeamBrain sharing**, to see what your team gets from
+this computer. The page has two lists:
+
+- **Folders:** each project claude-mem has recorded here, plus a switch for all
+  folders, including new ones.
+- **Apps connected to your account:** the MCP connections claude-mem finds on
+  this computer, such as Linear, Slack or Granola. Each one shows the address of
+  the Claude account it is connected through, the chosen folders it was used in,
+  and whether it is part of the shared folders.
+
+The app list follows the folders you choose. Every app shows as not part of the
+shared folders until you turn it on.
+
+The address is your Claude account's, read from Claude's own settings. Your team
+does not receive it. An app you set up in a config file has no Claude account, so
+it says so instead. claude-mem cannot see which login you used inside the app
+itself, such as which Slack workspace.
+
+In a folder you share, claude-mem does not save what a left-out app returns,
+not even to your own memory. Your other folders keep saving it. When you use a
+new app in a shared folder, claude-mem shows a line with a link to this page.
+It saves nothing from that app there until you choose.
+
+Limits:
+
+- A choice applies from the moment you save. It does not change or remove
+  memories saved earlier.
+- If your agent repeats an app's content in its own reply, that reply can still be
+  saved in a session summary or a memory.
+- The list can include apps you have since disconnected.
+- claude-mem recognizes an app by the name your coding tool gives its calls. If
+  your coding tool leaves the app out of that name, claude-mem cannot tell, and
+  saves the result like any other tool's.
+- `teambrain join` and your first `teambrain share` need the claude-mem worker,
+  because the worker keeps apps out. If it does not answer, nothing is shared.
+- If you joined before app choices existed, nothing changes until you save this
+  page or choose apps in the terminal. Until then, every app used in a shared
+  folder is part of it.
+
+## Check your connections
+
+Ask your agent “Which integrations worked recently, and how many agents synced?”
+The read-only `team_connections` MCP tool checks Cloud Sync and counts distinct
+agent platforms with synced observations, summaries or prompts created in the
+last 24 hours and visible on this device. Multiple sessions of one platform
+count once. A failed sync check gives an unknown count. This measures recent
+activity, not how many processes are online.
+
+The integration list combines registrations on this computer with explicit
+MCP successes and failures from the latest 10,000 tool calls in that window.
+Ask for account details (`include_accounts: true`) to see available Claude
+registration addresses and the last provider address returned by a structured
+identity check. Check the timestamps. For current access, ask your agent to
+verify the account with the provider's read-only profile tool. This report
+stays out of the team feed.
+
+## Automatic filing
+
+### Give Guardrails
+
+After joining, ask your agent “Only send this repository’s outcomes to Acme.
+Show me the rule first.” You can also ask for one named project, several
+repositories, or every repository directly under a Git owner. Automatic
+filing stays paused until you choose sources. Open **TeamBrain sharing** to
+see the saved choices for your membership. Each computer still needs to join the team.
+
+1. Call `team_guardrails` without arguments to list memberships. Pass the
+   selected `team_id` to inspect the current checkout, enrollment and rule.
+2. Preview a replacement by including a `rule`. For example, to require both
+   a named project and one specific Git origin, use the following arguments.
+
+   ```json
+   {
+     "team_id": "<team-id>",
+     "rule": {
+       "projects": ["Acme"],
+       "repositories": ["github.com/acme/backend"]
+     }
+   }
+   ```
+
+3. Check the preview with the member. Call `team_set_guardrails` with the
+   same arguments and the returned `preview_id` only after approval.
+   Changing the account, team, rule or prior saved choice requires a new preview.
+
+Use `[]` for an unused filter. Two empty lists pause filing and backfills. Within each
+list, any entry matches. Project names refer to configured
+`CLAUDE_MEM_PROJECT_ENVIRONMENTS` and must match the working directory.
+Repository rules match the checkout's Git origin, including the host and
+full subgroup path. For example, `github.com/acme/*` includes direct
+repositories only. Team names, folder basenames and mentions in a note
+never qualify on their own. Missing working directories, mixed sources or
+more than one matching enrollment stop filing.
+
+Each rule follows one account on one team across devices. On a new computer,
+configure the same named project environments or use repository rules.
+Previous device-only choices are suggestions until you confirm them. A matching preview
+checks the source only. Filing also requires enrollment in team folders and
+a destination the team still receives. Direct folder sharing remains separate.
+On a server without member rules, automatic filing and backfill stay paused.
+
+The worker checks the current membership and scores the generated title and
+short subtitle against folder names and phrases. Longer phrases count more.
+With no phrase match, decisions go to Decisions, features to Product, and
+bug fixes and refactors to Engineering when those defaults are still present.
+Ties, disabled destinations, failed checks and possible
+delivery to another team all skip filing. After a connected app enters the observer context, the worker skips the rest of that active session. It also filters common sensitive patterns. Review your project scope
+before working with confidential information.
+
+The shared note contains the title, a short subtitle if present and the type.
+No transcript, tool input, file list or narrative is copied. This runs without
+an extra model call or manual save. It never backfills older observations.
+
+## Access requests from a group chat
+
+When the [iMessage group chat observer](https://github.com/thedotmack/claude-mem/blob/main/docs/imessage-group-observer.md)
+notes that someone asked for access ("can you share the repo with Jordan?"),
+TeamBrain passes the request to one person's agents:
+
+1. The teammate the message names, when exactly one matches.
+2. If nobody is named, the one teammate who shares that project.
+3. Otherwise, or when a name could be two teammates, the person whose chat it is.
+
+If the person named is not on your team, nothing is sent. Only the person picked
+can read the request. It holds who asked, for whom, for what, the chat's name and
+the time, not the messages.
+
+Their agent sees it at the next prompt in that project, or in another project if
+no session has seen it yet, and every new session starts with it until it is answered.
+The agent tells them and waits: a request never gives anyone access. `team_requests`
+lists what is waiting, and `team_request_answer` closes one as given or declined.
+When the chat itself shows the answer, the request closes by itself.
+
+## Add context to shared folders
+
+For each folder you share, the sharing page (or the terminal, right after you
+choose the folders) asks two questions:
+
+- **Team brief:** start agent sessions in that folder with what your teammates
+  shared about it. It is on unless you turn it off. Folders you never answered
+  for keep getting the brief.
+- **CLAUDE.md files:** keep a `CLAUDE.md` of recent work in the folder's
+  subfolders, updated as you work. See [Folder Context Files](/usage/folder-context).
+  It is off unless you turn it on, and it never writes the top folder of a git
+  repository, where your own `CLAUDE.md` lives.
+
+The answers are saved on this computer only, in `~/.claude-mem/settings.json`,
+when sharing is saved. They take effect from the next session and the next
+saved observation, with no restart. `npx claude-mem teambrain status` lists
+the folders whose answers differ from these defaults. Joining with `--share`
+or `--share-all` asks nothing, so those folders keep the defaults.
+
+## Understand the shared board
+
+The team view shows open shared work lists and their tasks. These are labeled
+**shared work** because a task or list is not necessarily a captured human
+request. It keeps that distinction from My Work's original-request cards.
+
+- See who shared a list and which project it belongs to.
+- Open a card for recorded task state, next steps and source-linked findings.
+- Filter by project or search the currently loaded shared work.
+- Apply incoming updates when ready; reading an open card preserves your place.
+
+The local panel does not assign work, send replies, or mark a teammate's task
+checked. Continue in the source conversation or open **Sharing settings** for
+the full cloud workspace, invitations and billing.
+
+## Keep control of sharing
+
+Each member controls broadcasting and project scope. My Work's local human
+review notes are not part of the shared board. The local UI uses the sync
+connection already approved for the install; it does not receive account tokens
+in the browser or forward browser cookies to the cloud.
+
+To inspect or change sharing from the terminal, use the commands below.
+`--apps` includes the apps you name and leaves out the others used in those
+projects. Use `--apps none` to leave them all out.
+
+```bash
+npx claude-mem teambrain status
+npx claude-mem teambrain share
+npx claude-mem teambrain share --share web,api --apps linear,slack
+```
+
+`teambrain status` also prints the plugin version, worker version and launcher
+protocol this computer is using.
+
+To preview a backfill, call `team_backfill` with `team_id` and `days` (1–90).
+Check the destination, saved source rule and allowed days. After confirming,
+repeat with the returned `preview_id`. Changing the rule on any device
+invalidates the preview. Both the MCP and CLI require a host that enforces
+the saved revision. Records without evidence for every required source
+filter stay out. The checkout you happen to use today cannot qualify old notes.
+
+The CLI runs the copy directly when you explicitly request it.
+
+```bash
+npx claude-mem teambrain backfill --days 30
+```
+
+Only projects you share with the team are copied. Once you have chosen which
+connected apps to include, backfill goes back only to when that choice took
+effect: older notes may include apps you left out. Sharing another project or
+leaving out another app starts that period again. The choices are saved on each
+computer, so a computer where you never chose apps does not apply this limit.
+If the command says your
+choices are not saved on this computer, run `npx claude-mem teambrain share`,
+then try again a day later. A large backfill can take up to two minutes. If the command stops waiting before the server answers, or says
+it stopped at the row cap, run the same command again: copies are never
+duplicated, and it reports what was left. Backfills for one team run at most
+once every 30 seconds.
+
+If the team connection is interrupted, the panel labels the last received
+board. If membership or access is refused, it clears that shared board. Your
+personal local workspace remains available either way.
+
+## Check member activity
+
+Team owners and admins can open **My Work → Workspace → TeamBrain sharing → Member activity** on their computer and pick a team to see who is sharing, where notes have arrived, and — for members who are currently sharing — their Cloud Sync status and last successful sync time. Cloud Sync status and last sync time are hidden for members who are not sharing. Delivery counts include only notes the viewer can read, and a seat alone does not establish a sync connection. Older hosts without the activity endpoint show only recent visible contributions with unknown member status.

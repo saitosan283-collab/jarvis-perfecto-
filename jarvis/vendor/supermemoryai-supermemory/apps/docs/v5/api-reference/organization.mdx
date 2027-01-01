@@ -1,0 +1,37 @@
+---
+title: "Organization"
+sidebarTitle: "Overview"
+description: "Give every namespace a shared understanding of your organization"
+icon: "/icons/hugeicons/book-open-01.svg"
+---
+
+| Operation | Purpose |
+| --- | --- |
+| `GET /organization` | See shared context and your namespace footprint |
+| `PATCH /organization` | Improve the context guiding memory across the organization |
+| `GET /organization/connector-credentials` | See which connectors use your own OAuth app |
+| `PATCH /organization/connector-credentials` | Set or clear your own OAuth app per connector (admin or owner) |
+
+<CodeGroup>
+```ts TypeScript
+const { organizationalContext, namespaceCount } = await supermemory.organization.get()
+
+await supermemory.organization.update({
+  organizationalContext: "Acme builds security tools for enterprises",
+})
+```
+
+```bash curl
+curl "https://api.supermemory.ai/organization" \
+  -H "Authorization: Bearer $SUPERMEMORY_API_KEY"
+
+curl -X PATCH "https://api.supermemory.ai/organization" \
+  -H "Authorization: Bearer $SUPERMEMORY_API_KEY" \
+  -H "Content-Type: application/json" \
+  -d '{"organizationalContext":"Acme builds security tools for enterprises"}'
+```
+</CodeGroup>
+
+The public v5 organization shape excludes profile buckets, bucket suggestions, reset controls, and internal settings. Manage profile buckets per namespace with `/ns/{namespace}/profile/buckets` (see [Profile buckets](/user-profiles/buckets)). For connector OAuth apps, see [Custom OAuth applications](/connectors/overview#custom-oauth-applications).
+
+See [namespace and settings migration](/migration/api-v5-settings).

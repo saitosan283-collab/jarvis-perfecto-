@@ -1,0 +1,32 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill-locale-config.json",
+  "actions": {
+    "create_skill": {
+      "answers": {
+        "invalid_bridge": [
+          "Invalid bridge '{{ bridge }}'. Please use 'nodejs' or 'python'."
+        ],
+        "generating_skill": [
+          "I’m building your skill with OpenCode and {{ provider }}. This may take a minute."
+        ],
+        "skill_created": [
+          "I created \"{{ skill_name }}\" with OpenCode ({{ provider }}/{{ model }}).\n\nRestart the Leon server so I can load {{ skill_name }}."
+        ],
+        "generation_failed": [
+          "I couldn't generate the skill. Error: {{ error }}"
+        ]
+      }
+    },
+    "modify_skill": {
+      "answers": {
+        "modifying_skill": [
+          "I’m updating your skill with OpenCode and {{ provider }}. This may take a minute."
+        ],
+        "skill_modified": [
+          "I updated the skill with OpenCode ({{ provider }}/{{ model }})."
+        ],
+        "generation_failed": ["I couldn't update the skill. Error: {{ error }}"]
+      }
+    }
+  }
+}

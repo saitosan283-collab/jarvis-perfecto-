@@ -1,0 +1,119 @@
+@use '../../styles/_includes/list-row'
+
+.new-session-page
+  display: flex
+  align-items: center
+  width: 100%
+  min-height: calc(var(--app-viewport-height) * .85)
+
+  > .feed-scrim
+    // Center the fixed overlay on the same column as the composer.
+    inset-inline: calc(var(--active-sidebar-width) + var(--app-main-inline-padding)) var(--app-main-inline-padding)
+    width: auto
+    max-width: var(--content-width)
+    margin-inline: auto
+
+.new-session-page-composer
+  position: relative
+  width: 100%
+  height: var(--query-input-height)
+
+  &::before
+    position: absolute
+    bottom: 16%
+    left: 50%
+    width: min(40%, 304px)
+    aspect-ratio: 44 / 46
+    background: url('/img/logo-for-dark-bg.svg') center / contain no-repeat
+    opacity: .075
+    pointer-events: none
+    transform: translateX(-50%)
+    -webkit-mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .075) 76%, transparent 100%)
+    mask-image: linear-gradient(to bottom, #000 0%, rgba(0, 0, 0, .037) 76%, transparent 100%)
+    content: ''
+
+  .query-input-container
+    position: absolute
+    top: 0
+    right: 0
+    left: 0
+
+[data-theme='light']
+  .new-session-page-composer::before
+    background-image: url('/img/logo-for-light-bg.svg')
+
+@media (max-height: 720px)
+  .new-session-page-composer::before
+    width: min(32%, 240px)
+
+.new-session-page-composer > .workspace-selector
+  position: absolute
+  bottom: 100%
+  left: 6px
+  z-index: 4
+
+@media (max-width: 960px)
+  .new-session-page
+    min-height: calc(var(--app-content-height, var(--app-viewport-height)) * .85)
+
+.scroll-container.session-starters
+  // Fade the rows themselves so the Vibes scene stays visible through both edges.
+  --scroll-container-surface: transparent
+  --starter-height: 44px
+  --starter-preview: var(--space-xl)
+  position: absolute
+  top: calc(100% + var(--space-xl))
+  inset-inline: var(--space-sm)
+  height: calc(3 * var(--starter-height) + var(--starter-preview))
+
+  @media (max-width: 960px)
+    --starter-height: calc(2 * var(--line-height-md) + 2 * var(--space-sm) + 2px)
+    --starter-preview: var(--scroll-container-mask-height)
+
+  .scroll-container-viewport
+    --starter-fade-top: rgba(0, 0, 0, calc(1 - var(--scroll-container-top-opacity, 0)))
+    --starter-fade-bottom: rgba(0, 0, 0, calc(1 - var(--scroll-container-bottom-opacity, 0)))
+    mask-image: linear-gradient(to bottom, var(--starter-fade-top), #000 var(--scroll-container-mask-height), #000 calc(100% - var(--scroll-container-mask-height)), var(--starter-fade-bottom))
+    scroll-padding-block: var(--scroll-container-mask-height)
+    scrollbar-width: none
+
+    &::-webkit-scrollbar
+      display: none
+
+  ul
+    margin: 0
+    padding: 0
+    list-style: none
+
+  .app-icon
+    filter: var(--starter-filter)
+
+  .button
+    @include list-row.interactions
+    --button-icon-font-size: var(--font-size-xl)
+    width: 100%
+    height: var(--starter-height)
+    outline-offset: -3px
+    justify-content: flex-start
+    gap: var(--space-md)
+    padding-block: var(--space-sm)
+    text-align: left
+
+    .button-label
+      color: var(--color-text-secondary)
+
+      @media (max-width: 960px)
+        display: -webkit-box
+        -webkit-box-orient: vertical
+        -webkit-line-clamp: 2
+        white-space: normal
+        overflow-wrap: anywhere
+
+  @media (prefers-reduced-motion: no-preference)
+    li
+      animation: starter-arrival .42s ease-out calc(var(--starter-index) * 90ms) backwards
+
+@keyframes starter-arrival
+  from
+    opacity: 0
+    transform: translateY(var(--space-sm))

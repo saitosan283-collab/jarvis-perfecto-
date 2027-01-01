@@ -1,0 +1,222 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "filmcraft",
+  "toolkit_id": "media_production",
+  "name": "FilmCraft",
+  "version": "1.0.1",
+  "description": "Create and edit video timelines, titles, captions, colour and audio headlessly; export finished sequences and frame previews.",
+  "icon_name": "movie-2-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-linux-x86_64.tar.gz",
+      "executable": "filmcraft-0.21.0-linux-x86_64/bin/filmcraft-cli",
+      "sha256": "4023f8c864ee2bf9b66319cd5b6e719e66c5f49b892720ae78bf62253af8d39d"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-linux-aarch64.tar.gz",
+      "executable": "filmcraft-0.21.0-linux-aarch64/bin/filmcraft-cli",
+      "sha256": "4ecac95cf69162bcf1d6e1b4742ff971754255a2b4ead7754eac2228df20da7e"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-cli-0.21.0-macos-universal.zip",
+      "executable": "filmcraft-cli-0.21.0-macos-universal/filmcraft-cli",
+      "sha256": "edabb29c2e2ff310e34fde6507283d2f56bda784231ac487719c2f755bfe0085"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-cli-0.21.0-macos-universal.zip",
+      "executable": "filmcraft-cli-0.21.0-macos-universal/filmcraft-cli",
+      "sha256": "edabb29c2e2ff310e34fde6507283d2f56bda784231ac487719c2f755bfe0085"
+    },
+    "win-amd64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-windows-x64-portable.zip",
+      "executable": "filmcraft-0.21.0-windows-x64-portable/filmcraft-cli.exe",
+      "sha256": "59aa7c7f8e4ad2bb14ce58622b4d22d7ed0142172c5597a6a3f81f6eb20862da"
+    },
+    "win-arm64": {
+      "url": "https://github.com/storytold/filmcraft/releases/download/v0.21.0/filmcraft-0.21.0-windows-arm64-portable.zip",
+      "executable": "filmcraft-0.21.0-windows-arm64-portable/filmcraft-cli.exe",
+      "sha256": "07317c0ea859993c3210efe5cd45de208f0511cb40505183d1d66bddf9b642c2"
+    }
+  },
+  "progressive_guidance": "The CLI downloads automatically from the pinned release archives. Operations run headlessly without opening a window or requiring a generation-provider account. Discover command IDs and params before editing. Ordinary edits stage a source copy and publish new files. Engine commands with explicit paths can still access the local filesystem; use file, script, preference or destructive operations only when explicitly requested. Preserve originals and inspect diagnostics. A successful command is not proof of visual quality: inspect a rendered preview before delivering artwork or video.",
+  "functions": {
+    "commands": {
+      "description": "Discover timeline, media, title, caption, colour and export engine commands.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string",
+            "description": "Text to search in the installed command registry."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "inspect": {
+      "description": "Inspect the project tree and active timeline sequence without modifying the project.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inputPath": {
+            "type": "string",
+            "description": "Absolute local source file path."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "inputPath"
+        ]
+      },
+      "deduplicate_calls": false
+    },
+    "edit": {
+      "description": "Create a timeline project or edit a source copy with an ordered command sequence; attach the new .fcproj file.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 256,
+            "items": {
+              "type": "object",
+              "properties": {
+                "command": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "An engine command ID observed through commands."
+                },
+                "params": {
+                  "type": "object",
+                  "additionalProperties": true,
+                  "description": "Parameters discovered from the installed command registry."
+                }
+              },
+              "additionalProperties": false,
+              "required": [
+                "command"
+              ]
+            }
+          },
+          "inputPath": {
+            "type": "string",
+            "description": "Absolute existing project/document. Omit to start a new empty project."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "steps"
+        ]
+      },
+      "progressive_guidance": "Discover file.newSequence, import and timeline commands before constructing a sequence. Use absolute selected media paths. Inspect returned item/clip IDs instead of guessing. Projects reference external media: keep source assets available. Inspect the saved project and preview relevant timeline positions before export.",
+      "deduplicate_calls": false
+    },
+    "preview": {
+      "description": "Render a frame of the active sequence to PNG and attach bounded model evidence.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inputPath": {
+            "type": "string",
+            "description": "Absolute local source file path."
+          },
+          "timeSeconds": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Sequence position in seconds; defaults to zero."
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "inputPath"
+        ]
+      },
+      "deduplicate_calls": false
+    },
+    "render": {
+      "description": "Export the active sequence to completed MP4, GIF or WAV and attach the result.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inputPath": {
+            "type": "string",
+            "description": "Absolute local source file path."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "mp4",
+                  "gif",
+                  "wav"
+                ]
+              },
+              "startSeconds": {
+                "type": "number",
+                "minimum": 0,
+                "description": "Provide together with endSeconds for a custom range."
+              },
+              "endSeconds": {
+                "type": "number",
+                "exclusiveMinimum": 0,
+                "description": "Provide together with startSeconds."
+              },
+              "preset": {
+                "type": "string",
+                "description": "Observed export preset name; discover export.presets.list through commands."
+              },
+              "quality": {
+                "type": "number",
+                "minimum": 0,
+                "maximum": 100
+              },
+              "scale": {
+                "type": "number",
+                "exclusiveMinimum": 0
+              },
+              "settings": {
+                "type": "object",
+                "additionalProperties": true,
+                "description": "ExportSettings discovered from the installed command registry."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false,
+        "required": [
+          "inputPath"
+        ]
+      },
+      "background": true,
+      "progressive_guidance": "Defaults to MP4 and the whole active sequence. Use startSeconds/endSeconds for an explicit range. Keep referenced media available. Use ffmpeg for ordinary file conversion and encoding tasks. Export presets stay in the Leon profile. A returned execution handle must settle before claiming completion.",
+      "deduplicate_calls": false
+    }
+  }
+}

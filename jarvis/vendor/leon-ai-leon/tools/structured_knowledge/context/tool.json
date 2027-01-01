@@ -1,0 +1,145 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "context",
+  "toolkit_id": "structured_knowledge",
+  "name": "Context",
+  "version": "1.1.1",
+  "description": "Read and search Leon context files and update the owner profile.",
+  "icon_name": "file-list-3-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "functions": {
+    "listContextFiles": {
+      "description": "List available context files with short summaries.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "number"
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "readContextFile": {
+      "description": "Read a context file. By default, returns full file content.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "filename": {
+            "type": "string",
+            "enum": [
+              "ACTIVITY.md",
+              "ARCHITECTURE.md",
+              "BROWSER_HISTORY.md",
+              "GPU_COMPUTE.md",
+              "HABITS.md",
+              "HOME.md",
+              "HOST_SYSTEM.md",
+              "LEON.md",
+              "LEON_RUNTIME.md",
+              "LOCAL_INVENTORY.md",
+              "MEDIA_PROFILE.md",
+              "NETWORK_ECOSYSTEM.md",
+              "OWNER.md",
+              "STORAGE.md",
+              "SYSTEM_RESOURCES.md",
+              "WORKSPACE_INTELLIGENCE.md"
+            ]
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "offsetChars": {
+                "type": "number"
+              },
+              "maxChars": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "filename"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "searchContext": {
+      "description": "Search relevant content across context files.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "filenames": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                }
+              },
+              "topK": {
+                "type": "number"
+              },
+              "snippetChars": {
+                "type": "number"
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "updateOwnerProfile": {
+      "description": "Update OWNER.md when the owner discloses, corrects or removes a durable personal fact. Return the verified changes for use in the current conversation.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "evidence": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Exact quote from the current owner message supporting the change."
+          }
+        },
+        "required": [
+          "evidence"
+        ],
+        "additionalProperties": false
+      },
+      "progressive_guidance": "Use for durable identity, residence, relationships, work and lasting preferences, including disclosures made alongside another task. Project facts, temporary circumstances, third-party statements and profile questions alone do not warrant an update. Apply the returned sections as the current profile, including empty sections after a removal."
+    }
+  }
+}

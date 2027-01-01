@@ -132,7 +132,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
   }
 
   // Navegación entre pantallas
-  const SCREENS = ["reactor", "modulos", "calendario", "panel", "chat", "energia", "recordatorios", "contactos", "chats", "mensajes", "enviar"];
+  const SCREENS = ["reactor", "modulos", "calendario", "panel", "chat", "energia", "recordatorios", "contactos", "chats", "mensajes", "enviar", "progreso"];
   let currentScreen = "modulos";
 
   function goTo(id, silent = false) {
@@ -162,6 +162,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
       requestAnimationFrame(() => window.jarvisFX?.resizeBigReactor?.());
     }
     if (id === "calendario") renderCalendar();
+    if (id === "progreso") window.jarvisPersonalProgress?.render();
     if (id === "energia") renderEnergy();
     if (id === "chat") renderChat();
     if (id === "panel") syncPanelStats();

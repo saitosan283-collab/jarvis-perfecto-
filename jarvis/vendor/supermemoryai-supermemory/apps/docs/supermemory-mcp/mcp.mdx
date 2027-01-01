@@ -1,0 +1,198 @@
+---
+title: "Overview"
+description: "The Supermemory MCP server gives every MCP-compatible assistant one shared memory. Search and save knowledge, upload source files and work in spaces."
+icon: "/icons/hugeicons/ai-brain-01.svg"
+---
+
+Supermemory MCP gives every MCP-compatible assistant a shared memory layer, so technical and non-technical teams can collaborate with AI using the same authorized context. Connect once to search decisions, save knowledge, upload source material, and explore relationships from the AI tools your team already uses. See the [Supermemory MCP server](https://supermemory.ai/mcp/) page for a short summary, including when a local MCP memory server is the better fit.
+
+Engineering and research teams can carry project context across assistants, while finance, legal, medical, and operations teams can work from their own source material. Ask naturally. The assistant selects the right Supermemory tool without requiring code or tool names. See the [tools reference](#tools) for exact inputs and results.
+
+## Connect
+
+Add this remote MCP server to any compatible client:
+
+```text
+https://mcp.supermemory.ai/mcp
+```
+
+After you connect, your client opens Supermemory in a browser. Sign in or create an account, then choose which spaces the client can access. Supermemory uses OAuth, so no API key is required.
+
+For client-specific instructions, see [Setup and Usage](/supermemory-mcp/setup) or the [Claude Desktop guide](/supermemory-mcp/claude-desktop).
+
+<Accordion title="Manual JSON configuration" icon="/icons/hugeicons/source-code.svg">
+MCP clients that use JSON configuration generally accept this shape:
+
+```json
+{
+  "mcpServers": {
+    "supermemory": {
+      "url": "https://mcp.supermemory.ai/mcp"
+    }
+  }
+}
+```
+</Accordion>
+
+## How spaces work
+
+A **space** keeps a team's documents, memories, and profile context focused, so AI retrieves the right knowledge without mixing unrelated work. Use separate spaces for an engineering launch, research project, finance workflow, legal matter, medical knowledge base, or any other shared initiative. Teammates collaborate within the spaces they are allowed to read or write.
+
+Name a space to use it for one request without changing your active space. Otherwise, Supermemory uses your active space or account default. Ask to switch spaces when you want future requests to use a different active space.
+
+## Tools
+
+Your assistant chooses these tools automatically. Use this table when you need the exact inputs and results.
+
+| Tool | Use it for | Inputs | Result |
+| --- | --- | --- | --- |
+| `search_memory` | Search memories and source documents together | `query` (required), `namespace` or `namespaces`, `searchMode`, `limit`, `cursor`, `filter` | Matching memories with memory IDs, and ranked document chunks with source references |
+| `get_profile` | Stable and recent profile context for one space | `namespace` | Profile facts |
+| `add_memory` | Save information | `content` (required), `namespace` | Save confirmation |
+| `forget_memory` | Forget outdated information | `ids` or `content`, `namespace` | Forget confirmation, or the closest matches when nothing was forgotten |
+| `list_documents` | Browse stored source documents and their summaries | `page`, `limit`, `namespace` | Document IDs, titles, types, status, dates, and summaries |
+| `get_document` | Read the available content of one document | `documentId` (required), `offset`, `namespace` | Document metadata, summary, and one part of the content; with `offset`, also `contentLength` and `nextOffset` |
+| `list_memories` | Browse recent extracted memory entries and their source document IDs | `page`, `limit`, `namespace` | Memory IDs, text, versions, and source document IDs |
+| `list_spaces` | List accessible spaces and resolve a space name to its key | `page`, `limit` | Formatted list plus structured `spaces` and `count` fields; with `page` or `limit`, also `pagination` |
+| `who_am_i` | Inspect the authenticated account, permissions, scope, and active space | None | Account and access context |
+
+### Search
+
+`search_memory` uses one [metered search](/overview/billing) to find both extracted memories and document passages, including uploads indexed as SuperRAG. Ask one question; you don't need to know how the source was ingested. The text response separates matching memories from passages and shows their sources when available.
+
+For structured responses, `results` and `total` refer only to memories. Calls that pass `searchMode`, `limit`, `cursor`, `filter` or `namespaces` also return a `chunks` array with excerpt text, similarity, document ID and title when available. A call with only `query` and `namespace` keeps the original output, without `chunks`, so clients that cached the earlier tool list keep working. The older `includeStructuredPassages: true` still works: on its own it returns the original output plus a `passages` array, exactly as before; combined with a new input it returns `passages` as well as `chunks`. Only IDs in `results[].id` can be passed to `forget_memory`; use a chunk's `documentId` with `get_document` to read the source.
+
+`searchMode` matches the v5 search API: `hybrid` (the default) ranks memories and chunks together, `memories` returns extracted memories only, and `chunks` returns document chunks only. `limit` sets how many results to return from each space (up to 50; 10 by default). These calls rank within the top 100 matches of each space and give each result its `rank`, plus `matched` and `nextCursor`. To continue, call again with the same arguments and `cursor` set to `nextCursor` until it is null. Each continuation runs the search again: one more metered search for every space that still has results. This is not a snapshot. If content changed in between, the ranking can shift, so results may repeat or be skipped; `rankingChanged` is set when results shown earlier have moved. Long results are shortened so the structured result stays under 24,000 bytes of JSON; use `get_document` to read more of the source.
+
+To search one book, keep it in its own space and pass that `namespace`, or tag it and pass `filter: { field, value }` to match a document metadata key exactly, such as `{ field: "title", value: "Affect Regulation Guide" }` or `{ field: "author", value: "Jane Doe" }`. The filter applies before ranking, so other sources can't crowd out the matches.
+
+To search several spaces at once, pass up to 5 space keys in `namespaces` instead of `namespace`. A call that sends both searches every space named, 5 at most in total. Results come back in `groups`, one per space, and a space that fails reports its `error` without hiding the others. A space the connection can't read reports only that it has no access, the same whether or not the space exists. Each space is a separate metered search, and `limit` applies to each space. Without `namespaces`, MCP never searches more than one space.
+
+Use the retrieval tools for different questions:
+
+- Use `search_memory` to find a remembered fact or a relevant passage from a source.
+- Use `get_profile` for who-the-user-is, preferences, and recent context.
+- Use `list_documents` to discover stored sources, then `get_document` to read one source in full.
+- Use `list_memories` to inspect the extracted memory entries themselves, including their IDs and source document IDs.
+
+`list_documents` and `list_memories` default to 10 results per page and accept up to 50. `list_spaces` returns 50 spaces per page by default, which is also its maximum. Pass `page: 1` on the first call to get `pagination`, then call again with `page` increased by one and the same `limit` until `currentPage` reaches `totalPages`.
+
+`get_document` returns long content in parts. Each structured result, metadata included, stays under 24,000 bytes of JSON, about half of what Claude Code and Codex show inline. Pass `offset: 0` on the first call and, while `nextOffset` is not null, call again with `offset` set to `nextOffset`. Parts vary in length, so never compute an offset yourself. Offsets count UTF-16 code units, and parts never split a code point. Invalid lone surrogates in a document are sent as U+FFFD. Titles are shortened to 500 bytes, summaries to 4,000 bytes and space descriptions to 116 bytes, counted as escaped JSON.
+
+Pages and parts are read live, not from a snapshot. If spaces or a document change between calls, a later page can skip or repeat an item, and parts can mix two versions of a document.
+
+Complete results return the same structured fields as before these arguments existed. When more remains, `get_document` also returns `contentLength` and `nextOffset` and `list_spaces` returns `pagination`, even without paging arguments. A client that saved the older tool list rejects those added fields with a schema error until it refreshes its tool list, usually by reconnecting the server.
+
+### Save or forget
+
+`add_memory` saves the supplied `content`. To forget an extracted fact, pass its memory ID to `forget_memory`. If a memory and its source passage have nearly identical text, search may return only the passage and its document ID. Use `list_memories` in the same namespace to look for the fact and get its memory ID. Pure SuperRAG content has no extracted memory to forget.
+
+`forget_memory` also accepts `content` instead of IDs. It searches memories only and forgets an exact text match among the closest five candidates; otherwise it deletes nothing and returns any candidates with their IDs. Forgetting a memory does not delete its source document, so the original passage can still be returned.
+
+Only the latest version of a memory can be forgotten. If a memory was updated after you got its ID, `forget_memory` leaves it unchanged and returns the latest memory ID in `message` and in that ID's entry in `errors`. Call it again with the latest ID to forget the current version.
+
+Space-aware tools use the active space unless you pass `namespace`. `add_memory` only adds information, so it is annotated as non-destructive; `forget_memory` is the only tool that removes memories and carries the destructive annotation. The deprecated `containerTag` input remains supported for existing clients.
+
+If the content is already final, the assistant should use `add_memory`. If you want to review, edit, or choose a space before saving, it should open the `guided-save` widget instead.
+
+### Access control
+
+`who_am_i` returns the current identity, role, access type, granted scope, and active space. `list_spaces` returns only spaces the authenticated account can access, with names, keys, document and memory counts, and recent activity.
+
+Reconnecting a client does not show the authorization page again. To change a connected app's permission or scope, open the [Agents page](https://console.supermemory.ai/agents) in the console and choose **Edit access** from the app's row. Choose **Disconnect memory** to revoke its access; the next connection asks for approval again.
+
+## Interactive widgets
+
+Clients that support [MCP Apps](https://modelcontextprotocol.io/extensions/apps/overview) can open these Supermemory widgets directly inside the conversation.
+
+| Tool | What it opens |
+| --- | --- |
+| `select-space` | A searchable space picker |
+| `guided-save` | An editable memory form with a space selector |
+| `upload-file` | A local file picker and upload form |
+| `memory-graph` | An interactive graph of documents and memories |
+
+### Select a space
+
+`select-space` opens a searchable space picker and changes the active space for future Supermemory actions. A one-off request in another space does not change the active space.
+
+<img
+  className="hidden dark:block"
+  src="/images/supermemory-mcp/widgets/select-space.png"
+  alt="Supermemory MCP searchable space picker"
+/>
+<img
+  className="block dark:hidden"
+  src="/images/supermemory-mcp/widgets/select-space-dark.png"
+  alt="Supermemory MCP searchable space picker"
+/>
+
+### Guided save
+
+`guided-save` opens a draft with editable memory content and a writable-space selector. The assistant can prefill the draft, but nothing is saved until you submit it.
+
+<img
+  className="hidden dark:block"
+  src="/images/supermemory-mcp/widgets/guided-save-draft.png"
+  alt="Supermemory MCP guided save draft with editable memory content and a space selector"
+/>
+<img
+  className="block dark:hidden"
+  src="/images/supermemory-mcp/widgets/guided-save-dark.png"
+  alt="Supermemory MCP guided save draft with editable memory content and a space selector"
+/>
+
+### File upload
+
+`upload-file` opens a local file picker and uploads one file at a time to a writable space.
+
+Supported types include text, Markdown, PDF, Word, CSV, common images, MP3, WAV, M4A, MP4, and WebM.
+
+<img
+  className="hidden dark:block"
+  src="/images/supermemory-mcp/widgets/upload-file.png"
+  alt="Supermemory MCP file picker with a writable-space selector"
+/>
+<img
+  className="block dark:hidden"
+  src="/images/supermemory-mcp/widgets/upload-file-dark.png"
+  alt="Supermemory MCP file picker with a writable-space selector"
+/>
+
+### Memory graph
+
+`memory-graph` renders the selected space as an interactive graph of source documents and extracted memories.
+
+When no space is named, the server automatically uses the active space or account default. If you name a specific space, the assistant calls `list_spaces` to resolve its name to a space key, then opens that space's graph.
+
+<img
+  className="hidden dark:block"
+  src="/images/supermemory-mcp/widgets/memory-graph.png"
+  alt="Supermemory MCP interactive graph of documents and memories"
+/>
+<img
+  className="block dark:hidden"
+  src="/images/supermemory-mcp/widgets/memory-graph-dark.png"
+  alt="Supermemory MCP interactive graph of documents and memories"
+/>
+
+## Resources and context prompt
+
+Some MCP clients also expose resources and prompts:
+
+| Kind | Name or URI | What it returns |
+| --- | --- | --- |
+| Resource | `supermemory://profile` | Stable and recent profile context for the active space |
+| Resource | `supermemory://spaces` | A compact list of accessible spaces with the active space marked |
+| Prompt | `context` | A ready-to-attach context message for the active space, plus up to three recently active spaces |
+
+The `context` prompt takes no arguments. It returns profile context for the active space and up to three recently active spaces.
+
+<CardGroup cols={2}>
+  <Card title="Setup and usage" icon="/icons/hugeicons/settings-01.svg" href="/supermemory-mcp/setup">
+    Configure Supermemory in supported MCP clients.
+  </Card>
+  <Card title="Supermemory MCP on GitHub" icon="/images/github-icon.svg" href="https://github.com/supermemoryai/supermemory/tree/main/apps/mcp">
+    View the source code.
+  </Card>
+</CardGroup>

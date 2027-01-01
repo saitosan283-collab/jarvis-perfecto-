@@ -1,0 +1,242 @@
+.app-layout
+  --active-sidebar-width: var(--sidebar-width)
+  --app-main-inline-padding: var(--space-xl)
+  min-height: var(--app-viewport-height)
+  background-color: var(--color-background)
+  transition: background-color var(--transition-duration-main) var(--transition-timing-main)
+
+  &:has(> .sidebar-collapsed)
+    --active-sidebar-width: var(--sidebar-collapsed-width)
+
+  > .app-main
+    position: relative
+    z-index: 2
+    display: flex
+    justify-content: center
+    box-sizing: border-box
+    height: var(--app-viewport-height)
+    min-height: var(--app-viewport-height)
+    margin-left: var(--active-sidebar-width)
+    padding: 0 var(--app-main-inline-padding)
+    overflow: auto
+    scrollbar-color: var(--color-scrollbar-thumb-muted) transparent
+    scrollbar-width: thin
+    transition: margin-left var(--transition-duration-sidebar) var(--transition-timing-sidebar)
+
+    &::-webkit-scrollbar
+      width: 8px
+
+    &::-webkit-scrollbar-track
+      background-color: transparent
+
+    &::-webkit-scrollbar-thumb
+      border: 2px solid transparent
+      border-radius: var(--border-radius-pill)
+      background-clip: content-box
+      background-color: var(--color-scrollbar-thumb-muted)
+
+    &::-webkit-scrollbar-thumb:hover
+      background-color: var(--color-scrollbar-thumb)
+
+.mobile-app-bar
+  display: none
+
+@media (max-width: 960px)
+  .app-layout
+    --active-sidebar-width: 0px
+    --mobile-menu-button-size: 44px
+    --mobile-app-bar-height: calc(52px + env(safe-area-inset-top))
+    --app-viewport-height: calc(var(--app-visible-height, 100dvh) - var(--desktop-titlebar-height))
+    --app-content-height: calc(var(--app-viewport-height) - var(--mobile-app-bar-height))
+
+    .mobile-app-bar
+      position: relative
+      z-index: 3
+      display: flex
+      align-items: center
+      box-sizing: border-box
+      height: var(--mobile-app-bar-height)
+      padding: env(safe-area-inset-top) max(var(--space-sm), env(safe-area-inset-right)) 0 max(var(--space-sm), env(safe-area-inset-left))
+      background-color: var(--color-background)
+
+    .mobile-app-menu
+      min-width: var(--mobile-menu-button-size)
+      min-height: var(--mobile-menu-button-size)
+
+    > .sidebar
+      box-sizing: border-box
+      bottom: auto
+      height: var(--app-viewport-height)
+      width: min(var(--sidebar-width), calc(100vw - 44px))
+      padding: env(safe-area-inset-top) 0 env(safe-area-inset-bottom) env(safe-area-inset-left)
+      backdrop-filter: none
+      transform: translateX(-100%)
+      visibility: hidden
+      transition: transform var(--transition-duration-main) var(--transition-timing-sidebar), visibility 0s var(--transition-duration-main)
+      will-change: auto
+
+      .sidebar-header
+        // The drawer close button has a wider touch target around the same icon.
+        padding-inline-end: calc(var(--space-sm) - (var(--mobile-menu-button-size) - var(--button-md-icon-only-size)) / 2)
+
+      .sidebar-scroll-area
+        overscroll-behavior: contain
+
+      .sidebar-logo-open-button,
+      .sidebar-collapsed-unfold-hit
+        display: none
+
+    &[data-drawer-open] > .sidebar
+      transform: translateX(0)
+      visibility: visible
+      transition-delay: 0s
+
+    .mobile-sidebar-backdrop
+      position: fixed
+      inset: 0
+      z-index: 4
+
+    > .app-main
+      --app-main-inline-padding: max(var(--space-md), env(safe-area-inset-left), env(safe-area-inset-right))
+      height: var(--app-content-height)
+      min-height: 0
+      margin-left: 0
+      overscroll-behavior: contain
+
+    .session-page,
+    .not-found-page
+      min-height: var(--app-content-height)
+
+@media (max-width: 960px) and (max-height: 500px)
+  .app-layout > .sidebar
+    // Keep room for scrollable conversations in short landscape viewports.
+    --sidebar-footer-height: 44px
+
+    .sidebar-header
+      min-height: 56px
+      padding-block: var(--space-sm)
+
+    .menu-item:disabled,
+    .sidebar-footer-link
+      display: none
+
+@media (prefers-reduced-motion: reduce)
+  .app-layout,
+  .app-layout > .app-main
+    transition: none
+
+  @media (max-width: 960px)
+    .app-layout > .sidebar
+      transition: none
+
+.routed-dialog
+  height: min(820px, 100%)
+  width: min(1120px, 100%)
+
+  .dialog-body
+    flex: 1 1 auto
+
+.routed-dialog:has(.routed-dialog-layout) > .dialog-body
+  overflow: hidden
+  padding: var(--space-lg) 0 0
+
+.routed-dialog-layout
+  display: grid
+  grid-template-columns: minmax(180px, 240px) minmax(0, 1fr)
+  height: 100%
+  min-width: 0
+  border-block-start: 1px solid var(--color-border-secondary)
+
+.routed-dialog-sidebar
+  display: flex
+  flex-direction: column
+  gap: var(--space-sm)
+  min-height: 0
+  padding: var(--space-lg) var(--space-md)
+  border-inline-end: 1px solid var(--color-border-secondary)
+  background-color: var(--color-surface)
+
+.routed-dialog-nav
+  display: grid
+  gap: var(--space-xs)
+
+  .menu-item.menu-item-active
+    background-color: var(--color-sidebar-background-active)
+
+.routed-dialog-navigation
+  flex: 1 1 auto
+  min-height: 0
+
+.routed-dialog-section-picker
+  display: none
+
+.routed-dialog-content
+  --control-md-height: var(--button-md-icon-only-size)
+  min-width: 0
+  min-height: 0
+  padding: var(--space-xl)
+  scroll-padding-block: var(--scroll-container-mask-height)
+  background-color: var(--color-surface-elevated)
+
+@media (max-width: 680px)
+  .routed-dialog
+    height: 100%
+
+    .dialog-header,
+    .dialog-body
+      padding-inline: var(--space-md)
+
+  .routed-dialog-layout
+    grid-template-columns: minmax(0, 1fr)
+    grid-template-rows: auto minmax(0, 1fr)
+
+  .routed-dialog-sidebar
+    padding: var(--space-sm) var(--space-md)
+    border-inline-end: 0
+    border-block-end: 1px solid var(--color-border-secondary)
+
+    .routed-dialog-navigation
+      display: none
+
+    .routed-dialog-section-picker
+      display: block
+
+  .routed-dialog-content
+    padding: var(--space-md)
+
+.app-layout[data-onboarding]
+  --active-sidebar-width: 0px
+  &:not(:has(.introduction-music))
+    --mobile-app-bar-height: 0px
+
+  @media (max-width: 960px)
+    // Keep the latest message below the music control on narrow screens.
+    box-sizing: border-box
+    padding-top: var(--mobile-app-bar-height)
+
+  .setup-page
+    min-height: 100%
+    display: grid
+    place-items: center
+
+  @media (prefers-reduced-motion: no-preference)
+    .session-page
+      animation: introduction-open .48s cubic-bezier(.22, 1, .36, 1)
+
+@keyframes introduction-open
+  from
+    opacity: 0
+    clip-path: inset(14% 20% round var(--border-radius-xl))
+  to
+    opacity: 1
+    clip-path: inset(0 round 0)
+
+@media (prefers-reduced-motion: no-preference)
+  .app-layout[data-welcome] > :is(.sidebar, .vibes, .mobile-app-bar)
+    animation: welcome-home calc(var(--transition-duration-sidebar) * 1.5) ease-in-out both
+
+@keyframes welcome-home
+  from
+    opacity: 0
+  to
+    opacity: 1

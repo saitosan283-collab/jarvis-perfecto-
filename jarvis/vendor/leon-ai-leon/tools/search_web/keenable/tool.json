@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "keenable",
+  "toolkit_id": "search_web",
+  "name": "Keenable",
+  "version": "1.0.1",
+  "description": "Direct web search and indexed or live page retrieval. API key optional.",
+  "icon_name": "global-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "author": {
+    "name": "Louis Grenard",
+    "github": "louistiti"
+  },
+  "functions": {
+    "searchWeb": {
+      "description": "Search public sources directly for ranked URLs, excerpts and publication dates.",
+      "read_only": true,
+      "progressive_guidance": "Date filters exclude undated results. Cite source URLs and respect retry delays.",
+      "timeout": {
+        "idleMs": 15000,
+        "totalMs": 15000
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Search terms for public web pages."
+          },
+          "maxResults": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10,
+            "description": "Maximum number of ranked results to return. Defaults to five."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "publishedAfter": {
+                "type": "string",
+                "description": "Include pages published on or after this UTC date (YYYY-MM-DD)."
+              },
+              "publishedBefore": {
+                "type": "string",
+                "description": "Include pages published on or before this UTC date (YYYY-MM-DD)."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": ["query"],
+        "additionalProperties": false
+      }
+    },
+    "fetchUrl": {
+      "description": "Read an indexed copy of a public page, with optional live retrieval.",
+      "read_only": true,
+      "progressive_guidance": "Check source, stale and truncated before relying on freshness or completeness.",
+      "timeout": {
+        "idleMs": 15000,
+        "totalMs": 15000
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Public HTTP(S) page URL."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "mode": {
+                "type": "string",
+                "enum": ["indexed", "live"],
+                "description": "Read an indexed copy by default, or request a live page and check the returned source."
+              },
+              "maxChars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 16000,
+                "description": "Maximum Markdown characters to return. Defaults to 8000."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": ["url"],
+        "additionalProperties": false
+      }
+    }
+  }
+}

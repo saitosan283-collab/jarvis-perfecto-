@@ -1,0 +1,91 @@
+import { performance } from "node:perf_hooks";
+import {
+  areDiagnosticsEnabledForProcess,
+  emitDiagnosticPhaseCompleted,
+  type DiagnosticPhaseDetails,
+  type DiagnosticPhaseSnapshot,
+} from "../infra/diagnostic-events.js";
+import { runWithMainThreadTaskStep } from "../infra/main-thread-stall.js";
+import { roundDiagnosticMetric as roundMetric } from "./diagnostic-metric.js";
+
+const RECENT_PHASE_CAPACITY = 40;
+
+type ActiveDiagnosticPhase = {
+  name: string;
+  startedAt: number;
+  startedWallMs: number;
+  cpuStarted: NodeJS.CpuUsage;
+  details?: DiagnosticPhaseDetails;
+};
+
+let activePhaseStack: ActiveDiagnosticPhase[] = [];
+let recentPhases: DiagnosticPhaseSnapshot[] = [];
+
+function pushRecentPhase(snapshot: DiagnosticPhaseSnapshot): void {
+  recentPhases.push(snapshot);
+  if (recentPhases.length > RECENT_PHASE_CAPACITY) {
+    recentPhases = recentPhases.slice(-RECENT_PHASE_CAPACITY);
+  }
+}
+
+export function getCurrentDiagnosticPhase(): string | undefined {
+  return activePhaseStack.at(-1)?.name;
+}
+
+export function listActiveDiagnosticPhases(): string[] {
+  return activePhaseStack.map(({ name, details }) => String(details?.traceName ?? name));
+}
+
+export function getRecentDiagnosticPhases(completedAfter: number): DiagnosticPhaseSnapshot[] {
+  return recentPhases
+    .filter((phase) => phase.endedAt !== undefined && phase.endedAt >= completedAfter)
+    .slice(-6);
+}
+
+export async function withDiagnosticPhase<T>(
+  name: string,
+  run: () => Promise<T> | T,
+  details?: DiagnosticPhaseDetails,
+  record?: (phase: DiagnosticPhaseSnapshot) => boolean,
+): Promise<T> {
+  const active: ActiveDiagnosticPhase = {
+    name,
+    startedAt: Date.now(),
+    startedWallMs: performance.now(),
+    cpuStarted: process.cpuUsage(),
+    details,
+  };
+  activePhaseStack.push(active);
+  try {
+    return await runWithMainThreadTaskStep(name, run);
+  } finally {
+    const endedAt = Date.now();
+    const durationMs = roundMetric(performance.now() - active.startedWallMs, 1);
+    const cpu = process.cpuUsage(active.cpuStarted);
+    const cpuUserMs = roundMetric(cpu.user / 1_000, 1);
+    const cpuSystemMs = roundMetric(cpu.system / 1_000, 1);
+    const cpuTotalMs = roundMetric(cpuUserMs + cpuSystemMs, 1);
+    activePhaseStack = activePhaseStack.filter((entry) => entry !== active);
+    const snapshot = {
+      name,
+      startedAt: active.startedAt,
+      endedAt,
+      durationMs,
+      cpuUserMs,
+      cpuSystemMs,
+      cpuTotalMs,
+      cpuCoreRatio: roundMetric(cpuTotalMs / Math.max(1, durationMs), 3),
+      details: active.details,
+    };
+    pushRecentPhase(snapshot);
+    if (areDiagnosticsEnabledForProcess()) {
+      emitDiagnosticPhaseCompleted(snapshot, record?.(snapshot) ? "local" : "all");
+    }
+  }
+}
+
+/** @internal Test-support reset; see diagnostic.test-support.ts. */
+export function resetDiagnosticPhasesForTest(): void {
+  activePhaseStack = [];
+  recentPhases = [];
+}

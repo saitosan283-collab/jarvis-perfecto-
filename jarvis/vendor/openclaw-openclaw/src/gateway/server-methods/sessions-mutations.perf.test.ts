@@ -1,0 +1,585 @@
+import { afterEach, expect, test, vi } from "vitest";
+import { withinTest } from "../../../test/helpers/promise.js";
+import {
+  observeHostDataSql,
+  trackSqliteStatementExecutions,
+} from "../../../test/helpers/sqlite-statement-execution-counter.js";
+import { upsertAcpSessionMeta } from "../../acp/runtime/session-meta.js";
+import * as thinking from "../../auto-reply/thinking.js";
+import { captureRuntimeConfigAsyncReader } from "../../config/io.runtime.js";
+import type { SessionEntry } from "../../config/sessions.js";
+import {
+  appendTranscriptMessage,
+  loadSessionEntry,
+  loadTranscriptEvents,
+  loadTranscriptEventsSync,
+  upsertSessionEntryCore,
+} from "../../config/sessions/session-accessor.js";
+import { writeSessionEntry } from "../../config/sessions/session-accessor.sqlite-entry-store.js";
+import * as sessionWrite from "../../config/sessions/session-accessor.sqlite-scope.js";
+import { SqliteSessionMutationConflictError } from "../../config/sessions/session-mutation-conflict-error.js";
+import { archiveSubagentDescendants } from "../../config/sessions/session-subagent-archive.js";
+import {
+  historyLane,
+  rotateDatabaseWorkers,
+} from "../../config/sessions/session-transcript-worker-resources.js";
+import { registerSessionMaintenancePreserveKeysProvider } from "../../config/sessions/store-maintenance-preserve.js";
+import { promptReport } from "../../config/sessions/system-prompt-report.test-support.js";
+import * as admission from "../../infra/sqlite-worker-operation-admission.js";
+import { sqliteWorkerOwnerProbe as probe } from "../../infra/sqlite-worker-owner-probe.test-support.js";
+import { sessionChanges } from "../../sessions/session-row-changes.js";
+import { createDeferredCore } from "../../shared/deferred.js";
+import {
+  closeOpenClawAgentDatabasesForTest,
+  openOpenClawAgentDatabase,
+  runOpenClawAgentWriteTransaction,
+} from "../../state/openclaw-agent-db.js";
+import { runOpenClawAgentWriteAdmission } from "../../state/openclaw-agent-write-admission.js";
+import { requireNativeSqliteDatabase } from "../../test-utils/native-sqlite.js";
+import { withOpenClawTestState } from "../../test-utils/openclaw-test-state.js";
+import * as patchProjection from "../sessions-patch.js";
+import { sessionMutationHandlers } from "./sessions-mutations.js";
+import { createSessionMutationContext } from "./sessions-mutations.native-consent.test-support.js";
+import { createSessionMutationTestClient } from "./sessions-mutations.owner.test-support.js";
+import type { GatewayClient } from "./types.js";
+
+afterEach(() => closeOpenClawAgentDatabasesForTest());
+
+function humanClient(): GatewayClient {
+  const client = createSessionMutationTestClient("perf-reviewer");
+  client.authenticatedUserProfile!.displayName = "Performance Reviewer";
+  client.connect.scopes = ["operator.read", "operator.write", "operator.admin"];
+  return client;
+}
+
+const archivedBy = { type: "human", id: "perf-reviewer", label: "Performance Reviewer" };
+const normalizeSql = (sql: string) => sql.toLowerCase().replaceAll(/\s+/g, " ").trim();
+const sessionScope = (sessionKey: string) => ({ agentId: "main", sessionKey });
+const seedSession = (key: string, sessionId: string, entry: Partial<SessionEntry>) =>
+  upsertSessionEntryCore(sessionScope(key), { sessionId, ...entry });
+
+test.for([
+  { patch: { unread: false }, count: 1, stale: false, noop: false },
+  { patch: { unread: true }, count: 1, stale: false, noop: false },
+  { patch: { fastMode: true }, count: 1, stale: false, noop: false },
+  { patch: { fastMode: null }, count: 1, stale: false, noop: false },
+  { patch: { unread: false }, count: 2, stale: false, noop: false },
+  { patch: { unread: false }, count: 2, stale: false, noop: false, mixed: true },
+  { patch: { unread: false }, count: 2, stale: false, noop: false, raced: "changed marker" },
+  { patch: { unread: false }, count: 2, stale: false, noop: false, raced: "matching marker" },
+  { patch: { unread: false }, count: 2, stale: true, noop: false },
+  { patch: { unread: false, expectedMarkedUnreadAt: 0 }, count: 1, stale: false, noop: true },
+  { patch: { unread: false, expectedMarkedUnreadAt: 1 }, count: 1, stale: false, noop: false },
+])(
+  "prepares archived metadata %j from committed state while a writer is pending",
+  async ({ patch, count, stale, noop, mixed, raced }, { signal }) => {
+    await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
+      await captureRuntimeConfigAsyncReader()();
+      const keys = Array.from({ length: count }, (_, index) => `agent:main:contended-${index}`);
+      const skillsSnapshot = {
+        prompt: "synthetic cold snapshot ".repeat(patch.fastMode === null ? 400_000 : 1_000),
+        skills: [],
+      };
+      const baseline = (sessionId: string, fingerprint: string) => ({
+        version: 1 as const,
+        sessionId,
+        root: "/synthetic",
+        files: [{ path: "file.txt", fingerprint }],
+      });
+      for (const key of keys) {
+        await seedSession(key, key, {
+          lifecycleRevision: "before",
+          archivedAt: 1,
+          updatedAt: 1,
+          markedUnreadAt: 1,
+          fastMode: patch.fastMode !== true,
+          agentStatus: { note: "Synthetic status", expiresAt: Date.now() + 60_000 },
+          skillsSnapshot,
+          systemPromptReport: promptReport(1, 30_000, 30_000),
+          sessionDiffBaseline: baseline(key, "before"),
+        });
+      }
+      const database = openOpenClawAgentDatabase({ agentId: "main", env: state.env });
+      const entered = createDeferredCore();
+      const release = createDeferredCore();
+      const projected = createDeferredCore();
+      const reserved = createDeferredCore();
+      const newerMessage = patch.expectedMarkedUnreadAt === 1;
+      const projections = noop ? 0 : raced === "changed marker" ? 1 : count;
+      let coldProjections = 0;
+      const project = patchProjection.prepareSessionsPatchEntry;
+      let projectedCount = 0;
+      using projection = vi
+        .spyOn(patchProjection, "prepareSessionsPatchEntry")
+        .mockImplementation((input) => {
+          for (const field of ["skillsSnapshot", "systemPromptReport", "sessionDiffBaseline"]) {
+            if (Object.hasOwn(input.existingEntry ?? {}, field)) {
+              coldProjections++;
+            }
+          }
+          if (++projectedCount === projections) {
+            projected.resolve();
+          }
+          return project(input);
+        });
+      const reserve = sessionWrite.runExclusiveSqliteSessionWrite;
+      using reservation = vi
+        .spyOn(sessionWrite, "runExclusiveSqliteSessionWrite")
+        .mockImplementation((...args) => {
+          if (args[2] === "session.entry-replacements") {
+            reserved.resolve();
+          }
+          return reserve(...args);
+        });
+      const writer = runOpenClawAgentWriteAdmission(database, async () => {
+        entered.resolve();
+        await release.promise;
+        runOpenClawAgentWriteTransaction(
+          (current) => {
+            for (const [index, key] of keys.entries()) {
+              writeSessionEntry(current, key, {
+                ...loadSessionEntry(sessionScope(key))!,
+                inputTokens: 123,
+                updatedAt: 100,
+                ...(newerMessage || (mixed && index === 1) || (raced && index === 0)
+                  ? { lastActivityAt: 100 }
+                  : {}),
+                ...(!newerMessage && !mixed && !raced
+                  ? { agentStatus: undefined, lastReadAt: 77 }
+                  : {}),
+                sessionDiffBaseline: baseline(key, "after"),
+                lifecycleRevision: stale && index === 1 ? "after" : "before",
+              });
+            }
+          },
+          { agentId: "main", env: state.env, path: database.path },
+        );
+      });
+      await entered.promise;
+      const respond = vi.fn();
+      if (noop) {
+        respond.mockImplementation(() => projected.resolve());
+      }
+      const method = count === 1 ? "sessions.patch" : "sessions.patchMany";
+      const request = sessionMutationHandlers[method]!({
+        req: { type: "req", id: "archived-metadata", method },
+        params:
+          count === 1
+            ? { key: keys[0], ...patch }
+            : {
+                targets: keys.map((key, index) => ({
+                  key,
+                  ...((mixed || raced) && index === 0
+                    ? { expectedMarkedUnreadAt: raced === "changed marker" ? 0 : 1 }
+                    : {}),
+                  expectedSessionId: key,
+                  expectedLifecycleRevision: "before",
+                })),
+                patch,
+              },
+        respond,
+        context: createSessionMutationContext(),
+        client: humanClient(),
+      } as never);
+      let first: string;
+      try {
+        first = await withinTest(
+          Promise.race([
+            projected.promise.then(() => "snapshot"),
+            reserved.promise.then(() => "writer"),
+          ]),
+          signal,
+        );
+      } finally {
+        release.resolve();
+        await Promise.allSettled([writer, request]);
+      }
+      await Promise.all([writer, request]);
+      expect(first).toBe("snapshot");
+      expect(projection).toHaveBeenCalledTimes(projections);
+      expect(
+        reservation.mock.calls.filter((args) => args[2] === "session.entry-replacements"),
+      ).toHaveLength(0);
+      expect(coldProjections).toBe(0);
+      if (newerMessage) {
+        expect(respond.mock.calls[0]).toMatchObject([
+          false,
+          undefined,
+          { code: "UNAVAILABLE", retryable: true },
+        ]);
+        const committed = loadSessionEntry(sessionScope(keys[0]!));
+        expect(committed).toMatchObject({
+          markedUnreadAt: 1,
+          lastActivityAt: 100,
+          agentStatus: { note: "Synthetic status" },
+        });
+        expect(committed?.lastReadAt).toBeUndefined();
+        return;
+      }
+      expect(respond.mock.calls[0]?.[0]).toBe(true);
+      if (raced) {
+        const [racedEntry, otherEntry] = keys.map((key) => loadSessionEntry(sessionScope(key)));
+        expect(respond.mock.calls[0]?.[1].outcomes).toMatchObject([
+          { key: keys[0], ok: raced === "changed marker" },
+          { key: keys[1], ok: true },
+        ]);
+        expect(racedEntry).toMatchObject({
+          markedUnreadAt: 1,
+          lastActivityAt: 100,
+          agentStatus: { note: "Synthetic status" },
+        });
+        expect(racedEntry?.lastReadAt).toBeUndefined();
+        expect(otherEntry).toMatchObject({ inputTokens: 123, lastReadAt: expect.any(Number) });
+        expect(otherEntry?.markedUnreadAt).toBeUndefined();
+        return;
+      }
+      if (count > 1) {
+        expect(respond.mock.calls[0]?.[1].outcomes).toEqual(
+          keys.map((key) => expect.objectContaining({ key, ok: !stale })),
+        );
+      }
+      for (const [index, key] of keys.entries()) {
+        const committed = loadSessionEntry(sessionScope(key));
+        expect(committed).toMatchObject({
+          archivedAt: 1,
+          inputTokens: 123,
+          skillsSnapshot,
+          ...(patch.unread === false && !stale && !noop
+            ? { updatedAt: 100, lastReadAt: expect.any(Number) }
+            : { lastReadAt: 77 }),
+        });
+        if (mixed && index === 1) {
+          expect(committed?.lastActivityAt).toBe(100);
+        }
+        expect(committed?.agentStatus).toBeUndefined();
+        expect(committed?.fastMode).toBe(patch.fastMode === null ? undefined : true);
+        expect(committed?.lifecycleRevision).toBe(stale && index === 1 ? "after" : "before");
+        if (stale || noop) {
+          expect(committed?.markedUnreadAt).toBe(1);
+        } else if (patch.unread === false) {
+          expect(committed?.lastReadAt).toBeGreaterThan(77);
+          expect(committed?.markedUnreadAt).toBeUndefined();
+        } else if (patch.unread === true) {
+          expect(committed?.markedUnreadAt).toBeGreaterThan(1);
+        }
+      }
+      if (count === 1) {
+        expect(respond.mock.calls[0]?.[1].entry).toMatchObject({
+          ...(noop ? {} : { inputTokens: 123 }),
+          sessionDiffBaseline: baseline(keys[0]!, noop ? "before" : "after"),
+        });
+        expect(respond.mock.calls[0]?.[1].entry).not.toHaveProperty("skillsSnapshot");
+        expect(respond.mock.calls[0]?.[1].entry).not.toHaveProperty("systemPromptReport");
+      }
+    });
+  },
+);
+
+function trackReads(database: ReturnType<typeof openOpenClawAgentDatabase>) {
+  return trackSqliteStatementExecutions(
+    requireNativeSqliteDatabase(database.db),
+    ["whole-store-projection", "transcript-full-hydration"] as const,
+    (sql) => {
+      const normalized = normalizeSql(sql);
+      if (isWholeSessionStoreProjection(normalized)) {
+        return "whole-store-projection";
+      }
+      const fromIndex = normalized.indexOf(" from ");
+      const columns = fromIndex > 0 ? normalized.slice("select ".length, fromIndex) : "";
+      return normalized.startsWith("select ") &&
+        /\b(?:from|join) "transcript_events"(?: |$)/.test(normalized) &&
+        (columns.includes("event_json") || /(?:^|, )(?:(?:"[^"]+"\.)?\*)/.test(columns)) &&
+        !normalized.includes(" limit ") &&
+        !/(?:"[^"]+"\.)?"(?:event_id|seq)" = (?:\?|\$\d+)/.test(normalized)
+        ? "transcript-full-hydration"
+        : null;
+    },
+  );
+}
+
+function isWholeSessionStoreProjection(normalizedSql: string): boolean {
+  const source = ' from "session_nodes" order by "session_key"';
+  if (!normalizedSql.startsWith("select ") || !normalizedSql.endsWith(source)) {
+    return false;
+  }
+  const selection = normalizedSql.slice("select ".length, -source.length);
+  return (
+    selection === "*" ||
+    ['"current_session_id"', '"entry_json"', '"session_key"', '"updated_at"'].every((column) =>
+      selection.includes(column),
+    )
+  );
+}
+
+test.each([{ color: "purple" }, { label: "Renamed" }, { label: " Taken " }])(
+  "sessions.patch %j avoids transcript-worker startup, unrelated hydration, and host ACP reads",
+  async (patch) => {
+    await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
+      await captureRuntimeConfigAsyncReader()();
+      const targetKey = "agent:main:single-patch-target";
+      const snapshots = {
+        skillsSnapshot: { prompt: "synthetic skill instructions ".repeat(1_000), skills: [] },
+        systemPromptReport: promptReport(1, 30_000, 30_000),
+      };
+      await seedSession(targetKey, "session-single-patch-target", { updatedAt: 1, ...snapshots });
+      await upsertAcpSessionMeta({
+        cfg: {},
+        agentId: "main",
+        sessionKey: targetKey,
+        mutate: () => ({
+          backend: "acpx",
+          agent: "main",
+          runtimeSessionName: "single-patch-target",
+          mode: "persistent",
+          state: "idle",
+          lastActivityAt: 1,
+        }),
+      });
+      for (let index = 0; index < 20; index += 1) {
+        const id = `single-patch-unrelated-${index}`;
+        await seedSession(`agent:main:${id}`, `session-${id}`, {
+          updatedAt: index + 2,
+          ...(index === 0 ? { label: "Taken" } : {}),
+        });
+      }
+
+      await rotateDatabaseWorkers(historyLane);
+      const historyWorkers = historyLane.pool.getSnapshot();
+      expect(historyWorkers.workers).toBe(0);
+      const database = openOpenClawAgentDatabase({ agentId: "main", env: state.env });
+      const statements = trackReads(database);
+      const respond = vi.fn();
+      const hostSql = observeHostDataSql();
+      const thinkingReads = vi.spyOn(thinking, "resolveThinkingProfile");
+      try {
+        await sessionMutationHandlers["sessions.patch"]!({
+          req: { type: "req", id: "patch-session", method: "sessions.patch" },
+          params: { key: targetKey, ...patch },
+          respond,
+          context: createSessionMutationContext({
+            agents: { defaults: { model: { primary: "openai/gpt-6-astra" } } },
+          }),
+          client: humanClient(),
+        } as never);
+        expect(historyLane.pool.getSnapshot().workersCreated).toBe(historyWorkers.workersCreated);
+        expect(thinkingReads.mock.calls.length).toBe(0);
+      } finally {
+        thinkingReads.mockRestore();
+        hostSql.restore();
+        statements.restore();
+      }
+
+      const labelConflict = patch.label?.trim() === "Taken";
+      expect(respond.mock.calls[0]?.[0]).toBe(!labelConflict);
+      expect(statements.counts["whole-store-projection"]).toBe(0);
+      expect(hostSql.queries.filter((sql) => /\bacp_sessions\b/i.test(sql))).toEqual([]);
+      const target = loadSessionEntry(sessionScope(targetKey));
+      expect(target).toMatchObject(snapshots);
+      if (labelConflict) {
+        expect(respond.mock.calls[0]?.[2]).toHaveProperty("message", "label already in use: Taken");
+        expect(target?.label).toBeUndefined();
+      } else {
+        const receipt = respond.mock.calls[0]?.[1];
+        expect(receipt.entry).not.toHaveProperty("skillsSnapshot");
+        expect(receipt.entry).not.toHaveProperty("systemPromptReport");
+        expect(respond.mock.calls[0]?.[1]).toMatchObject({
+          resolved: { runtimeSelectionLocked: true, agentRuntime: { id: "acpx" } },
+        });
+        expect(target).toHaveProperty("label" in patch ? "label" : "color");
+      }
+      expect(
+        loadSessionEntry(sessionScope("agent:main:single-patch-unrelated-0")),
+      ).not.toHaveProperty("color");
+    });
+  },
+);
+
+test("sessions.patch archives sibling workers in one additional transaction", async () => {
+  await withOpenClawTestState({ scenario: "minimal" }, async () => {
+    await captureRuntimeConfigAsyncReader()();
+    const key = "agent:main:archive-parent";
+    await seedSession(key, "parent", { updatedAt: 1 });
+    const siblings = Array.from({ length: 8 }, (_, index) => "agent:main:subagent:child-" + index);
+    const pinned = "agent:main:subagent:pinned";
+    for (const child of [...siblings, pinned]) {
+      await seedSession(child, child, {
+        spawnedBy: key,
+        updatedAt: 2,
+        ...(child === pinned ? { pinnedAt: 1 } : {}),
+      });
+    }
+    const activity = new Map(
+      siblings.map((child) => [child, loadSessionEntry(sessionScope(child))!.updatedAt]),
+    );
+    let commits = 0;
+    using _ = probe.admission(admission, (request, grant, callback) => {
+      callback(request, () => {
+        const granted = grant();
+        if (granted && request.stage === "commit") {
+          commits++;
+        }
+        return granted;
+      });
+    });
+    const respond = vi.fn();
+    const method = "sessions.patch";
+    await sessionMutationHandlers[method]!({
+      req: { type: "req", id: "archive-parent", method },
+      params: { key, archived: true, expectedSessionId: "parent" },
+      isWebchatConnect: () => false,
+      respond,
+      context: createSessionMutationContext(),
+      client: humanClient(),
+    });
+    expect(respond.mock.calls[0]?.[0]).toBe(true);
+    for (const child of siblings) {
+      expect(loadSessionEntry(sessionScope(child))).toMatchObject({
+        archivedAt: expect.any(Number),
+        updatedAt: activity.get(child),
+      });
+    }
+    expect(loadSessionEntry(sessionScope(pinned))?.archivedAt).toBeUndefined();
+    expect(commits).toBe(2);
+  });
+});
+
+test("rechecks a changed pin before archiving the other siblings", async () => {
+  await withOpenClawTestState({ scenario: "minimal" }, async () => {
+    await captureRuntimeConfigAsyncReader()();
+    const parent = "agent:main:archived";
+    const child = "agent:main:subagent:finished";
+    const pinned = "agent:main:subagent:new-pin";
+    await seedSession(parent, "parent", { archivedAt: 1 });
+    for (const key of [child, pinned]) {
+      await seedSession(key, key, { spawnedBy: parent });
+    }
+    let changed = false;
+    const unregister = registerSessionMaintenancePreserveKeysProvider(async () => {
+      const fresh = changed;
+      return {
+        capture: () => (fresh ? [pinned] : []),
+        refreshCandidates(keys) {
+          if (!fresh && changed) {
+            throw new SqliteSessionMutationConflictError("personal session pins changed");
+          }
+          changed ||= keys.includes(pinned);
+          return fresh ? [pinned] : [];
+        },
+        dispose() {},
+      };
+    });
+    try {
+      await archiveSubagentDescendants({ cfg: {}, root: sessionScope(parent) });
+      expect(loadSessionEntry(sessionScope(child))?.archivedAt).toEqual(expect.any(Number));
+      expect(loadSessionEntry(sessionScope(pinned))?.archivedAt).toBeUndefined();
+    } finally {
+      unregister();
+    }
+  });
+});
+
+test("sessions.patchMany archives 30 human sessions without transcript hydration", async () => {
+  await withOpenClawTestState({ scenario: "minimal" }, async (state) => {
+    await captureRuntimeConfigAsyncReader()();
+    const targets = Array.from({ length: 30 }, (_, index) => ({
+      key: `agent:main:archive-perf-${index}`,
+      expectedSessionId: `session-archive-perf-${index}`,
+    }));
+    const scopeFor = (target: (typeof targets)[number]) => ({
+      agentId: "main",
+      sessionId: target.expectedSessionId,
+      sessionKey: target.key,
+    });
+    for (const [index, target] of targets.entries()) {
+      const scope = scopeFor(target);
+      await seedSession(target.key, target.expectedSessionId, { updatedAt: index + 1 });
+      const root = await appendTranscriptMessage(scope, {
+        message: { role: "user", content: `history root ${index}`, timestamp: 1 },
+        now: 1,
+      });
+      await appendTranscriptMessage(scope, {
+        message: { role: "assistant", content: `history tail ${index}`, timestamp: 2 },
+        now: 2,
+        parentId: root.messageId,
+      });
+    }
+
+    const database = openOpenClawAgentDatabase({ agentId: "main", env: state.env });
+    const statements = trackReads(database);
+    loadTranscriptEventsSync(scopeFor(targets[0]!));
+    expect(statements.counts["transcript-full-hydration"]).toBe(1);
+    statements.counts["transcript-full-hydration"] = 0;
+    const originalExec = database.db.exec.bind(database.db);
+    const hostTransactions: string[] = [];
+    const workerGrants: string[] = [];
+    const admissionSpy = probe.admission(admission, (request, grant, callback) => {
+      callback(request, () => {
+        const granted = grant();
+        if (granted && (request.stage === "transaction" || request.stage === "commit")) {
+          workerGrants.push(request.stage);
+        }
+        return granted;
+      });
+    });
+    const execSpy = vi.spyOn(database.db, "exec").mockImplementation((sql) => {
+      const normalized = sql.trim().toUpperCase();
+      if (["BEGIN IMMEDIATE", "COMMIT"].includes(normalized)) {
+        hostTransactions.push(normalized);
+      }
+      return originalExec(sql);
+    });
+    const targetKeys = new Set(targets.map(({ key }) => key));
+    const publications = new Map<string, number>();
+    const unsubscribe = sessionChanges.subscribe((change) => {
+      if ("sessionKey" in change && targetKeys.has(change.sessionKey)) {
+        publications.set(change.sessionKey, (publications.get(change.sessionKey) ?? 0) + 1);
+      }
+    });
+    try {
+      const respond = vi.fn();
+      await sessionMutationHandlers["sessions.patchMany"]!({
+        req: { type: "req", id: "archive-sessions", method: "sessions.patchMany" },
+        params: { targets, patch: { archived: true } },
+        respond,
+        context: createSessionMutationContext({}, undefined, {
+          list: async () => [],
+          getDefaultAgentId: () => "main",
+          updateWithPrecondition: async () => {
+            throw new Error("No cron jobs should be updated");
+          },
+        }),
+        client: humanClient(),
+      } as never);
+      const outcomes = targets.map(({ key }) => ({ ok: true, key }));
+      expect(respond).toHaveBeenCalledWith(
+        true,
+        { outcomes, automationPause: { status: "completed", paused: 0 } },
+        undefined,
+      );
+      expect(statements.counts).toEqual({
+        "whole-store-projection": 0,
+        "transcript-full-hydration": 0,
+      });
+      expect(hostTransactions).toEqual([]);
+      expect(workerGrants).toEqual(["transaction", "commit"]);
+      expect(publications).toEqual(new Map(targets.map(({ key }) => [key, 1])));
+    } finally {
+      unsubscribe();
+      admissionSpy.mockRestore();
+      execSpy.mockRestore();
+      statements.restore();
+    }
+    for (const target of targets) {
+      const scope = scopeFor(target);
+      expect(loadSessionEntry(sessionScope(target.key))).toMatchObject({
+        archivedAt: expect.any(Number),
+        archivedBy,
+      });
+      expect(await loadTranscriptEvents(scope)).not.toContainEqual(
+        expect.objectContaining({
+          message: expect.objectContaining({ customType: "openclaw.system-note" }),
+        }),
+      );
+    }
+  });
+});

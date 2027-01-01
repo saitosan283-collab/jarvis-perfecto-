@@ -1,0 +1,40 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Voice Designer",
+  "icon_name": "voice-recognition-line",
+  "bridge": "nodejs",
+  "version": "1.0.1",
+  "description": "Design a voice from a description and generate speech.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Leon"
+  },
+  "actions": {
+    "design_and_speak": {
+      "type": "logic",
+      "description": "Design a voice from a description and speak the provided text.",
+      "parameters": {
+        "voice_description": {
+          "type": "string",
+          "description": "Voice style or persona."
+        },
+        "speech_text": {
+          "type": "string",
+          "description": "Text to speak."
+        }
+      }
+    }
+  }
+}

@@ -1,0 +1,181 @@
+import {
+  normalizeOpenAIResponsesFunctionCallId,
+  shouldNormalizeOpenAIResponsesToolCallId,
+} from "../../../packages/ai/src/transports/openai-responses-tool-call-id-shape.js";
+import type { AgentMessage } from "../runtime/index.js";
+import { rewriteToolResultIds } from "../tool-call-id.js";
+
+type OpenAIToolCallBlock = {
+  type?: unknown;
+  id?: unknown;
+};
+
+function hasOpenAIReasoningSignature(value: unknown): boolean {
+  if (!value) {
+    return false;
+  }
+  let candidate: { id?: unknown; type?: unknown } | null = null;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (!trimmed.startsWith("{") || !trimmed.endsWith("}")) {
+      return false;
+    }
+    try {
+      candidate = JSON.parse(trimmed) as { id?: unknown; type?: unknown };
+    } catch {
+      return false;
+    }
+  } else if (typeof value === "object") {
+    candidate = value as { id?: unknown; type?: unknown };
+  }
+  if (!candidate) {
+    return false;
+  }
+  const id = typeof candidate.id === "string" ? candidate.id : "";
+  const type = typeof candidate.type === "string" ? candidate.type : "";
+  return id.startsWith("rs_") && (type === "reasoning" || type.startsWith("reasoning."));
+}
+
+function isOpenAIToolCallType(type: unknown): boolean {
+  return type === "toolCall" || type === "toolUse" || type === "functionCall";
+}
+
+const DROP_REPLAY_MESSAGE = Symbol("dropReplayMessage");
+
+function rewriteReplayMessages(
+  messages: AgentMessage[],
+  rewrite: (message: AgentMessage) => AgentMessage | typeof DROP_REPLAY_MESSAGE,
+): AgentMessage[] {
+  let changed = false;
+  const result: AgentMessage[] = [];
+  for (const message of messages) {
+    const next = rewrite(message);
+    changed ||= !Object.is(next, message);
+    if (next !== DROP_REPLAY_MESSAGE) {
+      result.push(next);
+    }
+  }
+  return changed ? result : messages;
+}
+
+function createOpenAIResponsesReplayIdResolver(): (id: string) => string {
+  const rewrittenByOriginalId = new Map<string, string>();
+  const resolveId = (id: string): string => {
+    const rewritten = rewrittenByOriginalId.get(id);
+    if (rewritten) {
+      return rewritten;
+    }
+    if (!shouldNormalizeOpenAIResponsesToolCallId(id)) {
+      return id;
+    }
+    const normalized = normalizeOpenAIResponsesFunctionCallId(id);
+    rewrittenByOriginalId.set(id, normalized);
+    return normalized;
+  };
+  return resolveId;
+}
+
+export function normalizeOpenAIResponsesToolCallIds(messages: AgentMessage[]): AgentMessage[] {
+  const resolveId = createOpenAIResponsesReplayIdResolver();
+  return rewriteReplayMessages(messages, (msg) => {
+    if (!msg || typeof msg !== "object") {
+      return msg;
+    }
+
+    const role = (msg as { role?: unknown }).role;
+    if (role === "assistant") {
+      const assistantMsg = msg as Extract<AgentMessage, { role: "assistant" }>;
+      if (!Array.isArray(assistantMsg.content)) {
+        return assistantMsg;
+      }
+      let changed = false;
+      const content = assistantMsg.content.map((block) => {
+        if (!block || typeof block !== "object") {
+          return block;
+        }
+        const toolCallBlock = block as OpenAIToolCallBlock;
+        if (!isOpenAIToolCallType(toolCallBlock.type) || typeof toolCallBlock.id !== "string") {
+          return block;
+        }
+
+        const nextId = resolveId(toolCallBlock.id);
+        if (nextId === toolCallBlock.id) {
+          return block;
+        }
+        changed = true;
+        return {
+          ...block,
+          id: nextId,
+        } as typeof block;
+      });
+      return changed ? { ...assistantMsg, content } : assistantMsg;
+    }
+
+    if (role === "toolResult") {
+      return rewriteToolResultIds({
+        message: msg as Extract<AgentMessage, { role: "toolResult" }>,
+        resolveId,
+      });
+    }
+    return msg;
+  });
+}
+
+function extractTextSignaturePhase(signature: string): "commentary" | "final_answer" | undefined {
+  if (!signature.startsWith("{")) {
+    return undefined;
+  }
+  try {
+    const parsed = JSON.parse(signature) as { v?: unknown; phase?: unknown };
+    if (parsed.v === 1 && (parsed.phase === "commentary" || parsed.phase === "final_answer")) {
+      return parsed.phase;
+    }
+  } catch {}
+  return undefined;
+}
+
+type ReasoningRoute = { provider?: string; api?: string | null; id?: string };
+
+function isFromRoute(
+  message: Extract<AgentMessage, { role: "assistant" }>,
+  route: ReasoningRoute,
+): boolean {
+  return (
+    (!route.provider || message.provider === route.provider) &&
+    (!route.api || message.api === route.api) &&
+    (!route.id || message.model === route.id)
+  );
+}
+
+export function dropOpenAIReasoning(
+  messages: AgentMessage[],
+  exceptFrom?: ReasoningRoute,
+): AgentMessage[] {
+  let changed = false;
+  const result = messages.flatMap((message): AgentMessage[] => {
+    if (message?.role !== "assistant" || (exceptFrom && isFromRoute(message, exceptFrom))) {
+      return [message];
+    }
+    const content = message.content.filter(
+      (block) =>
+        block?.type !== "thinking" || !hasOpenAIReasoningSignature(block.thinkingSignature),
+    );
+    if (content.length === message.content.length) {
+      return [message];
+    }
+    changed = true;
+    return content.length > 0 ? [{ ...message, content: content.map(clearTextItemId) }] : [];
+  });
+  return changed ? result : messages;
+}
+
+function clearTextItemId(
+  block: Extract<AgentMessage, { role: "assistant" }>["content"][number],
+): typeof block {
+  if (block?.type !== "text" || block.textSignature === undefined) {
+    return block;
+  }
+  const phase = extractTextSignaturePhase(block.textSignature);
+  const { textSignature: _removed, ...rest } = block;
+  return phase === undefined ? rest : { ...rest, textSignature: JSON.stringify({ v: 1, phase }) };
+}

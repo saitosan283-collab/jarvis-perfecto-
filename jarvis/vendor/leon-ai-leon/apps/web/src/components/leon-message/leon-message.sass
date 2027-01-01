@@ -1,0 +1,54 @@
+.leon-message
+  --activity-node-gap: var(--space-md)
+  display: flex
+  width: 100%
+  max-width: 100%
+  flex-direction: column
+  gap: var(--activity-node-gap)
+  color: var(--color-text)
+  font-size: var(--font-size-lg)
+  line-height: var(--line-height-lg)
+
+.leon-message-origin
+  display: flex
+  align-items: baseline
+  gap: var(--space-sm)
+  color: var(--color-text-secondary)
+  font-size: var(--font-size-md)
+  line-height: var(--line-height-md)
+
+  > .app-icon
+    // Use the label's cap height to align the visible heart outline.
+    position: relative
+    top: calc(.475em - .5cap)
+
+.leon-message-pulse-reason
+  margin: var(--space-xs) 0 0
+  font-size: var(--font-size-lg)
+  line-height: var(--line-height-lg)
+  overflow-wrap: anywhere
+
+.leon-message-summary
+  margin: 0
+  color: var(--color-text)
+  font-size: var(--font-size-lg)
+  line-height: var(--line-height-lg)
+
+  > .markdown-content
+    display: inline
+
+    > p:only-child
+      display: inline
+
+.leon-message-activities
+  display: flex
+  min-width: 0
+  flex-direction: column
+  gap: var(--activity-node-gap)
+
+.leon-message > .final-answer
+  margin-top: var(--space-md)
+
+.leon-message-work + .final-answer
+  margin-top: 0
+  padding-top: var(--activity-node-gap)

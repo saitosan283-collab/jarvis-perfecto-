@@ -1,0 +1,33 @@
+<template>
+  <link rel="stylesheet" href="assets/theme.css">
+  <section id="understand-content" data-composition-id="understand" data-width="__WIDTH__" data-height="__HEIGHT__" data-duration="3">
+    <div class="scene-content">
+      <div class="signal-grid" aria-hidden="true">
+        <span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span>
+        <span class="signal-node"></span><span class="signal-node" data-focus></span><span class="signal-node"></span><span class="signal-node" data-focus></span><span class="signal-node"></span>
+        <span class="signal-node"></span><span class="signal-node"></span><span class="signal-node" data-focus></span><span class="signal-node"></span><span class="signal-node"></span>
+        <span class="signal-node"></span><span class="signal-node" data-focus></span><span class="signal-node"></span><span class="signal-node" data-focus></span><span class="signal-node"></span>
+        <span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span><span class="signal-node"></span>
+      </div>
+      <h1>Find the pattern.</h1>
+      <p>Bring related observations into focus.</p>
+    </div>
+  </section>
+  <script>
+    window.__timelines = window.__timelines || {};
+    const timeline = gsap.timeline({ paused: true });
+    timeline.to({}, { duration: 3 }, 0);
+
+    if (!window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      timeline.to('#understand-content .signal-node', {
+        opacity: 1,
+        scale: 1.35,
+        duration: 0.55,
+        ease: 'power1.inOut',
+        stagger: { grid: [5, 5], from: 'center', amount: 1, yoyo: true, repeat: 1 }
+      }, 0.25);
+    }
+
+    window.__timelines.understand = timeline;
+  </script>
+</template>

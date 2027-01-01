@@ -1,0 +1,217 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "hosted",
+  "toolkit_id": "search_web",
+  "name": "hosted",
+  "version": "1.1.0",
+  "description": "Provider-hosted web research and URL reading.",
+  "icon_name": "global-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "functions": {
+    "searchWeb": {
+      "description": "Research a question through the selected provider. OpenRouter may use an external search engine.",
+      "hooks": {
+        "post_execution": {
+          "response_jq": ".result"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "provider": {
+                "type": "string",
+                "enum": [
+                  "auto",
+                  "openai",
+                  "anthropic",
+                  "deepseek",
+                  "openrouter",
+                  "zai",
+                  "moonshotai"
+                ]
+              },
+              "model": {
+                "type": "string"
+              },
+              "max_output_tokens": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "depth": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "description": "Low for quick facts, medium for comparisons, high for deep research or conflicting evidence. Defaults to provider settings."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "progressive_guidance": "complete=false indicates partial results. DeepSeek and Kimi return ranked passages and ignore generation settings. DeepSeek queries allow up to 128 Unicode characters.",
+      "timeout": {
+        "idleMs": 90000,
+        "totalMs": 300000
+      }
+    },
+    "searchOpenAI": {
+      "description": "Run hosted research through the selected OpenAI connection.",
+      "hooks": {
+        "post_execution": {
+          "response_jq": ".result"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "max_output_tokens": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "depth": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "description": "Low for quick facts, medium for comparisons, high for deep research or conflicting evidence. Defaults to provider settings."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "timeout": {
+        "idleMs": 90000,
+        "totalMs": 300000
+      }
+    },
+    "searchAnthropic": {
+      "description": "Run hosted research through the selected Anthropic connection.",
+      "hooks": {
+        "post_execution": {
+          "response_jq": ".result"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "query": {
+            "type": "string"
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "model": {
+                "type": "string"
+              },
+              "max_output_tokens": {
+                "type": "number"
+              },
+              "temperature": {
+                "type": "number"
+              },
+              "depth": {
+                "type": "string",
+                "enum": [
+                  "low",
+                  "medium",
+                  "high"
+                ],
+                "description": "Low for quick facts, medium for comparisons, high for deep research or conflicting evidence. Defaults to provider settings."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "query"
+        ]
+      },
+      "timeout": {
+        "idleMs": 90000,
+        "totalMs": 300000
+      }
+    },
+    "fetchUrl": {
+      "description": "Read a public URL through the selected provider.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The exact public HTTP(S) URL to read."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "max_chars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 40000,
+                "description": "Maximum returned content characters; defaults to 40000."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      },
+      "progressive_guidance": "Check content_kind and truncated before quoting. OpenAI returns summaries, as does Anthropic for PDFs."
+    }
+  }
+}

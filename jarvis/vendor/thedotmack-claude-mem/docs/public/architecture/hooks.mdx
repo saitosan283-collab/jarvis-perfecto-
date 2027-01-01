@@ -1,0 +1,976 @@
+---
+title: "Claude Code Hooks That Power Claude-Mem"
+sidebarTitle: "Hook Lifecycle"
+description: "Complete guide to the 5-stage memory agent lifecycle for platform implementers"
+---
+
+# Hook Lifecycle
+
+Claude-Mem implements a **5-stage hook system** that captures development work across Claude Code sessions. This document provides a complete technical reference for developers implementing this pattern on other platforms.
+
+## Architecture Overview
+
+### System Architecture
+
+This two-process architecture works in both Claude Code and VS Code:
+
+```mermaid
+graph TB
+    subgraph EXT["Extension Process (runs in IDE)"]
+        direction TB
+        ACT[Extension Activation]
+        HOOKS[Hook Event Handlers]
+        ACT --> HOOKS
+
+        subgraph HOOK_HANDLERS["5 Lifecycle Hooks"]
+            H1[SessionStart<br/>activate function]
+            H2[UserPromptSubmit<br/>command handler]
+            H3[PostToolUse<br/>middleware]
+            H4[Stop<br/>idle timeout]
+            H5[SessionEnd<br/>deactivate function]
+        end
+
+        HOOKS --> HOOK_HANDLERS
+    end
+
+    HOOK_HANDLERS -->|"HTTP<br/>(short timeout)"| HTTP[Worker HTTP API<br/>Configured port]
+
+    subgraph WORKER["Worker Process (separate Node.js)"]
+        direction TB
+        HTTP --> API[Express Server]
+        API --> SESS[Session Manager]
+        API --> AGENT[SDK Agent]
+        API --> DB[Database Manager]
+
+        AGENT -->|Event-Driven| CLAUDE[Claude Agent SDK]
+        CLAUDE --> SQLITE[(SQLite + FTS5)]
+        CLAUDE --> VECTORS[(SQLite Search Vectors)]
+    end
+
+    style EXT fill:#e1f5ff
+    style WORKER fill:#fff4e1
+    style HOOK_HANDLERS fill:#f0f0f0
+```
+
+**Key Principles:**
+- Extension process never blocks (fire-and-forget HTTP)
+- Worker processes observations asynchronously
+- Session state persists across IDE restarts
+
+### VS Code Extension API Integration Points
+
+For developers porting to VS Code, here's where to hook into the VS Code Extension API:
+
+```mermaid
+graph LR
+    subgraph VSCODE["VS Code Extension API"]
+        direction TB
+        A["activate(context)"]
+        B["commands.registerCommand()"]
+        C["chat.createChatParticipant()"]
+        D["workspace.onDidSaveTextDocument()"]
+        E["window.onDidChangeActiveTextEditor()"]
+        F["deactivate()"]
+    end
+
+    subgraph HOOKS["Hook Equivalents"]
+        direction TB
+        G[SessionStart]
+        H[UserPromptSubmit]
+        I[PostToolUse]
+        J[Stop/Summary]
+        K[SessionEnd]
+    end
+
+    subgraph WORKER_API["Worker HTTP Endpoints"]
+        direction TB
+        L[GET /api/context/inject]
+        M[POST /api/sessions/init]
+        N[POST /api/sessions/observations]
+        O[POST /api/sessions/summarize]
+        P[POST /api/sessions/session-end]
+    end
+
+    A --> G
+    B --> H
+    C --> H
+    D --> I
+    E --> I
+    F --> K
+
+    G --> L
+    H --> M
+    I --> N
+    J --> O
+    K --> P
+
+    style VSCODE fill:#007acc,color:#fff
+    style HOOKS fill:#f0f0f0
+    style WORKER_API fill:#4caf50,color:#fff
+```
+
+**Implementation Examples:**
+
+```typescript
+const workerPort = process.env.CLAUDE_MEM_WORKER_PORT ?? "<worker-port>"
+const workerBaseUrl = `http://127.0.0.1:${workerPort}`
+const contentSessionId = generateSessionId()
+const project = vscode.workspace.name || 'default'
+
+function postToWorker(path: string, body: object) {
+  return fetch(`${workerBaseUrl}${path}`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ contentSessionId, platformSource: 'vscode', ...body })
+  })
+}
+
+// VS Code Extension - SessionStart Hook
+export async function activate(context: vscode.ExtensionContext) {
+  // Fetch context from worker
+  const response = await fetch(`${workerBaseUrl}/api/context/inject?project=${encodeURIComponent(project)}`)
+  const priorContext = await response.text()
+
+  // Inject into chat or UI panel
+  injectContextToChat(priorContext)
+}
+
+// VS Code Extension - UserPromptSubmit Hook
+const command = vscode.commands.registerCommand('extension.command', async (prompt) => {
+  await postToWorker('/api/sessions/init', { project, prompt })
+})
+
+// VS Code Extension - PostToolUse Hook (middleware pattern)
+vscode.workspace.onDidSaveTextDocument(async (document) => {
+  await postToWorker('/api/sessions/observations', {
+    tool_name: 'FileSave',
+    tool_input: { path: document.uri.path },
+    tool_response: 'File saved successfully'
+  })
+})
+```
+
+### Async Processing Pipeline
+
+How observations flow from extension to database without blocking the IDE:
+
+```mermaid
+graph TB
+    A["Extension: Tool Use Event"] --> B{"Skip List?<br/>(TodoWrite, AskUserQuestion, etc.)"}
+    B -->|"Skip"| X["Discard"]
+    B -->|"Keep"| C["Strip Privacy Tags<br/>&lt;private&gt;...&lt;/private&gt;"]
+    C --> D["HTTP POST to Worker<br/>Configured port"]
+    D --> E["250ms timeout<br/>(1s on Windows)"]
+    E --> F["Extension continues<br/>(non-blocking)"]
+
+    D -.Async Path.-> G["Worker: Queue Observation"]
+    G --> H["SDK Agent picks up<br/>(event-driven)"]
+    H --> I["Call Claude API<br/>(compress observation)"]
+    I --> J["Parse XML response"]
+    J --> K["Save to SQLite<br/>(observations table)"]
+    K --> L["Index saved records<br/>(local embeddings)"]
+
+    style F fill:#90EE90,stroke:#2d6b2d,stroke-width:3px
+    style L fill:#87CEEB,stroke:#2d5f8d,stroke-width:3px
+    style E fill:#ffeb3b,stroke:#c6a700,stroke-width:2px
+```
+
+**Critical Pattern:** The hook's HTTP call has a short timeout (250 ms, 1 s on Windows) and doesn't wait for AI processing. The worker handles compression asynchronously using an event-driven queue.
+
+## The 5 Lifecycle Stages
+
+| Stage | Hook | Trigger | Purpose |
+|-------|------|---------|---------|
+| **1. SessionStart** | `claude-mem hook claude-code context` | User opens Claude Code | Inject prior context silently |
+| **2. UserPromptSubmit** | `claude-mem hook claude-code session-init` | User submits a prompt | Create/get session, save prompt, init worker |
+| **3. PostToolUse** | `claude-mem hook claude-code observation` | Claude uses any tool | Queue observation for AI compression |
+| **4. Stop** | `claude-mem hook claude-code summarize` | User stops asking questions | Generate session summary |
+| **5. SessionEnd** | `claude-mem hook claude-code session-end` | Session closes | Mark session completed |
+
+PreToolUse (matcher `Read` plus the search tools) also runs `claude-mem hook claude-code file-context` synchronously, to add a file's history before Claude reads it and let the [File Read Gate](/file-read-gate) block a whole-file Read. PostToolUseFailure runs the same `observation` hook as PostToolUse for a tool call that failed.
+
+## Hook Configuration
+
+Hooks are configured in `plugin/hooks/hooks.json` (generated by `scripts/build-hooks.js`). Every runtime hook is exec form: `command` + `args`, no `shell`. Claude Code resolves `claude-mem` on PATH and spawns it directly, with no bash in between:
+
+```json
+{
+  "hooks": {
+    "Setup": [{
+      "matcher": "*",
+      "hooks": [{
+        "type": "command",
+        "shell": "bash",
+        "command": "… resolve the plugin root …; node \"$_P/scripts/version-check.js\"",
+        "timeout": 300
+      }]
+    }],
+    "SessionStart": [{
+      "matcher": "startup|resume|clear|compact",
+      "hooks": [
+        { "type": "command", "command": "claude-mem", "args": ["start"], "timeout": 60, "async": true }
+      ]
+    }, {
+      "matcher": "startup|clear|compact",
+      "hooks": [
+        { "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "context"], "timeout": 60 }
+      ]
+    }, {
+      "matcher": "startup",
+      "hooks": [
+        { "type": "command", "command": "node", "args": ["${CLAUDE_PLUGIN_ROOT}/scripts/ensure-launcher.cjs"], "timeout": 180 }
+      ]
+    }],
+    "UserPromptSubmit": [{
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "session-init"], "timeout": 15 }]
+    }],
+    "PreToolUse": [{
+      "matcher": "Read|^Bash$|^Grep$|^Glob$|^memory_search$|^memory$|^mcp__.+__memory_search$",
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "file-context"], "timeout": 15 }]
+    }],
+    "PostToolUse": [{
+      "matcher": "*",
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "observation"], "timeout": 120, "async": true }]
+    }],
+    "PostToolUseFailure": [{
+      "matcher": "*",
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "observation"], "timeout": 120, "async": true }]
+    }],
+    "Stop": [{
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "summarize"], "timeout": 120, "async": true }]
+    }],
+    "SessionEnd": [{
+      "hooks": [{ "type": "command", "command": "claude-mem", "args": ["hook", "claude-code", "session-end"], "async": true }]
+    }]
+  }
+}
+```
+
+- **`claude-mem`** is a small, version-stable compiled launcher, not the npm CLI. `npx claude-mem install` / `update` place it at `~/.local/bin` (POSIX) or `%LOCALAPPDATA%\claude-mem\bin` (Windows) and add that directory to PATH. It finds the plugin root, runs `worker-service.cjs` with the same arguments under Bun, and exits 0 on any failure.
+- **`ensure-launcher.cjs`** (startup only) is the self-heal for marketplace-only installs: it places or refreshes the launcher when it is missing or out of date.
+- **Setup** is the only entry that still uses bash. Claude Code fires it only for `claude --init`, `--init-only` and `-p --maintenance`, never on plugin install, update or a normal session start.
+
+See [Hooks Architecture](/hooks-architecture#how-every-hook-is-launched) for the launcher's behavior and the error you see when it is missing.
+
+---
+
+## Stage 1: SessionStart
+
+**Timing**: When user opens Claude Code or resumes session
+
+**Hooks Triggered** (in order):
+1. `claude-mem start` - Starts the worker service (async)
+2. `claude-mem hook claude-code context` - Fetches and silently injects prior session context
+3. `node ${CLAUDE_PLUGIN_ROOT}/scripts/ensure-launcher.cjs` - Startup only, synchronous: keeps the `claude-mem` launcher on PATH, and shows a `systemMessage` when the memory hooks are not active
+
+(Runtime setup is handled by `npx claude-mem install` / `npx claude-mem repair`. The Setup hook runs `version-check.js` only for `claude --init` / `--maintenance`: it installs the plugin's dependencies when they are missing, records the `.install-version` marker once they are complete, and asks you to run `npx claude-mem@latest install` only if they are still missing.)
+
+<Note>
+As of Claude Code 2.1.0 (ultrathink update), SessionStart hooks no longer display user-visible messages. Context is silently injected via `hookSpecificOutput.additionalContext`.
+</Note>
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant IDE as IDE/Extension
+    participant ContextHook as context-hook.js
+    participant Worker as Worker Service
+    participant DB as SQLite Database
+
+    User->>IDE: Opens workspace / resumes session
+    IDE->>ContextHook: Trigger SessionStart hook
+    ContextHook->>ContextHook: Generate/reuse session_id
+    ContextHook->>Worker: Health check (max 10s retry)
+
+    alt Worker Ready
+        ContextHook->>Worker: GET /api/context/inject?project=X
+        Worker->>DB: SELECT * FROM observations<br/>WHERE project=X<br/>ORDER BY created_at DESC<br/>LIMIT 50
+        DB-->>Worker: Last 50 observations
+        Worker-->>ContextHook: Context markdown
+        ContextHook-->>IDE: hookSpecificOutput.additionalContext
+        IDE->>IDE: Inject context to Claude's prompt
+        IDE-->>User: Session ready with context
+    else Worker Not Ready
+        ContextHook-->>IDE: Empty context (graceful degradation)
+        IDE-->>User: Session ready without context
+    end
+
+    Note over User,DB: Total time: <300ms (with health check)
+```
+
+### Context Hook (`claude-mem hook claude-code context`)
+
+**Purpose**: Inject context from previous sessions into Claude's initial context.
+
+**Input** (via stdin):
+```json
+{
+  "session_id": "claude-session-123",
+  "cwd": "/path/to/project",
+  "source": "startup"
+}
+```
+
+**Processing**:
+1. Wait for worker to be available (health check, max 10 seconds)
+2. Call: `GET http://127.0.0.1:<worker-port>/api/context/inject?project={project}`
+3. Return formatted context as `additionalContext` in `hookSpecificOutput`
+
+The local context reader finishes any read already running. While a live injection
+is open, cache refreshes yield between reads, including reads for the same
+variant. Each background read yields for up to two seconds (one normal cache
+debounce interval) before taking the next available queue slot. New sessions
+do not restart that timer. Queue and SQLite execution time are additional.
+
+**Output** (via stdout):
+```json
+{
+  "hookSpecificOutput": {
+    "hookEventName": "SessionStart",
+    "additionalContext": "<<formatted context markdown>>"
+  }
+}
+```
+
+**Implementation**: `src/cli/handlers/context.ts`
+
+---
+
+## Stage 2: UserPromptSubmit
+
+**Timing**: When user submits any prompt in a session
+
+**Hook**: `claude-mem hook claude-code session-init`
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant IDE as IDE/Extension
+    participant NewHook as session-init hook
+    participant Worker as Worker Service
+    participant DB as SQLite Database
+
+    User->>IDE: Submits prompt: "Add login feature"
+    IDE->>NewHook: Trigger UserPromptSubmit<br/>{ session_id, cwd, prompt }
+
+    NewHook->>NewHook: Resolve project from cwd
+    NewHook->>Worker: POST /api/sessions/init<br/>{ contentSessionId, project, prompt, platformSource, cwd }
+    Worker->>DB: Find or create the sdk_sessions row<br/>for (platform_source, content_session_id)
+    DB-->>Worker: sessionDbId (new or existing)
+
+    alt Prompt fully private (empty after stripping)
+        Worker-->>NewHook: { sessionDbId, promptNumber, skipped: true, reason: "private" }
+    else Prompt has content
+        Worker->>DB: INSERT INTO user_prompts<br/>(session_db_id, prompt_number, prompt_text)
+        Worker-->>NewHook: { sessionDbId, promptNumber, skipped: false, status: "initialized" }
+    end
+
+    NewHook-->>IDE: { continue: true, suppressOutput: true }
+    IDE-->>User: Prompt accepted
+
+    Note over Worker,DB: Idempotent: same session_id and host → same sessionDbId
+```
+
+**Key Pattern:** The worker looks the session up by host (`platformSource`) and `contentSessionId` before it creates one, so the same `session_id` always maps to the same `sessionDbId`, enabling conversation continuations.
+
+**Input** (via stdin):
+```json
+{
+  "session_id": "claude-session-123",
+  "cwd": "/path/to/project",
+  "prompt": "User's actual prompt text"
+}
+```
+
+**Processing Steps**:
+
+```typescript
+// 1. Resolve the project from the working directory
+project = getProjectContext(cwd).primary
+
+// 2. Send the prompt to the worker and wait for the reply
+POST http://127.0.0.1:<worker-port>/api/sessions/init
+Body: {
+  contentSessionId: session_id,
+  project,
+  prompt,
+  platformSource,  // the host, e.g. 'claude'
+  cwd
+}
+
+// 3. In the worker
+sessionDbId = store.createSDKSession(contentSessionId, project, prompt, ...)
+// Returns the existing row for a continuation, creates one for a first prompt
+
+cleanedPrompt = stripMemoryTags(prompt)
+// Fully private: no text is saved, and the reply is { skipped: true, reason: 'private' }
+// Same text again within 10 seconds: not saved twice, reason: 'duplicate'
+// Otherwise: saved to user_prompts with the next prompt number
+```
+
+**Output**:
+```json
+{ "continue": true, "suppressOutput": true }
+```
+
+**Implementation**: `src/cli/handlers/session-init.ts`
+
+<Note>
+The same `session_id` flows through ALL hooks in a conversation; the worker calls it `contentSessionId`. The `createSDKSession` call is idempotent - it returns the existing session for continuation prompts.
+</Note>
+
+---
+
+## Stage 3: PostToolUse
+
+**Timing**: After Claude uses any tool (Read, Bash, Grep, Write, etc.)
+
+**Hook**: `claude-mem hook claude-code observation`
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant Claude as Claude AI
+    participant IDE as IDE/Extension
+    participant SaveHook as observation hook
+    participant Worker as Worker Service
+    participant Agent as SDK Agent
+    participant DB as SQLite
+
+    Claude->>IDE: Uses tool: Read("/src/auth.ts")
+    IDE->>SaveHook: PostToolUse hook triggered<br/>{ session_id, tool_name, tool_input, tool_response }
+
+    SaveHook->>SaveHook: Check skip list<br/>(TodoWrite, AskUserQuestion, etc.)
+
+    alt Tool in skip list
+        SaveHook-->>IDE: Discard (low-value tool)
+    else Tool allowed
+        SaveHook->>SaveHook: Strip privacy tags from input/response
+
+        SaveHook->>Worker: POST /api/sessions/observations<br/>{ contentSessionId, tool_name, tool_input, tool_response, cwd }<br/>(one attempt, 250ms timeout, 1s on Windows)
+
+        SaveHook-->>IDE: { continue: true, suppressOutput: true }
+        IDE-->>Claude: Tool execution complete
+
+        Note over Worker,DB: Async path (doesn't block IDE)
+
+        Worker->>Worker: createSDKSession(contentSessionId)<br/>→ returns sessionDbId
+        Worker->>Worker: Check if prompt was private<br/>(skip if fully private)
+        Worker->>Agent: Queue observation for processing
+        Agent->>Agent: Call Claude SDK to compress<br/>observation into structured format
+        Agent->>DB: Save compressed observation<br/>to observations table
+        Agent->>DB: Index the saved record
+    end
+
+    Note over SaveHook,DB: Total sync time: ~2ms<br/>AI processing: 1-3s (async)
+```
+
+**Key Pattern:** The hook returns immediately after HTTP POST. AI compression happens asynchronously in the worker without blocking Claude's tool execution.
+
+**Input** (via stdin):
+```json
+{
+  "session_id": "claude-session-123",
+  "cwd": "/path/to/project",
+  "tool_name": "Read",
+  "tool_input": { "file_path": "/src/index.ts" },
+  "tool_response": "file contents..."
+}
+```
+
+**Processing Steps**:
+
+```typescript
+// 1. Check blocklist - skip low-value tools
+const SKIP_TOOLS = {
+  'ListMcpResourcesTool',  // MCP infrastructure noise
+  'SlashCommand',          // Command invocation
+  'Skill',                 // Skill invocation
+  'TodoWrite',             // Task management meta-tool
+  'AskUserQuestion'        // User interaction
+}
+
+if (SKIP_TOOLS[tool_name]) return
+
+// 2. Send to worker (one attempt, no retry)
+POST http://127.0.0.1:<worker-port>/api/sessions/observations
+Body: {
+  contentSessionId: session_id,
+  platformSource,
+  tool_name,
+  tool_input,
+  tool_response,
+  cwd
+}
+Timeout: CLAUDE_MEM_HOOK_HANDOFF_TIMEOUT_MS (250ms, 1000ms on Windows)
+```
+
+**Worker Processing**:
+
+1. Looks up or creates session: `createSDKSession(contentSessionId, project, '')`
+2. Gets prompt counter
+3. Checks privacy (skips if user prompt was entirely private)
+4. Strips memory tags from `tool_input` and `tool_response`
+5. Queues observation for SDK agent processing
+6. SDK agent calls Claude to compress into structured observation
+7. Stores the observation in SQLite and schedules local indexing
+
+The SQLite worker treats `session-memory` as a directory name when filtering out the SDK's own metadata. Files such as `session-memory.ts` and paths under `session-memory-tests` follow the normal capture path.
+
+**Output**:
+```json
+{ "continue": true, "suppressOutput": true }
+```
+
+**Implementation**: `src/cli/handlers/observation.ts`
+
+---
+
+## Stage 4: Stop
+
+**Timing**: When user stops or pauses asking questions
+
+**Hook**: `claude-mem hook claude-code summarize`
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant IDE as IDE/Extension
+    participant SummaryHook as summarize hook
+    participant Worker as Worker Service
+    participant Agent as SDK Agent
+    participant DB as SQLite Database
+
+    User->>IDE: Stops asking questions<br/>(pause, idle, or explicit stop)
+    IDE->>SummaryHook: Stop hook triggered<br/>{ session_id, cwd, transcript_path, last_assistant_message }
+
+    SummaryHook->>SummaryHook: Take last_assistant_message from the hook input,<br/>or the last assistant message in the transcript
+
+    SummaryHook->>Worker: POST /api/sessions/summarize<br/>{ contentSessionId, last_assistant_message, enqueuedAtEpochMs }<br/>(one attempt, 250ms timeout, 1s on Windows)
+
+    SummaryHook-->>IDE: { continue: true, suppressOutput: true }
+    IDE-->>User: Session paused/stopped
+
+    Note over Worker,DB: Async path
+
+    Worker->>Worker: Lookup sessionDbId from contentSessionId
+    Worker->>Agent: Queue summarization request
+    Agent->>Agent: Call Claude SDK with prompt:<br/>"Summarize: request, investigated, learned, completed, next_steps"
+    Agent->>Agent: Parse XML response
+    Agent->>DB: INSERT INTO session_summaries<br/>{ memory_session_id, request, investigated, learned, completed, next_steps }
+    Agent->>DB: Index the saved record for search by meaning
+
+    Note over SummaryHook,DB: Total sync time: ~2ms<br/>AI summarization: 2-5s (async)
+```
+
+**Key Pattern:** The summary is generated asynchronously and doesn't block the user from resuming work or closing the session.
+
+**Input** (via stdin):
+```json
+{
+  "session_id": "claude-session-123",
+  "cwd": "/path/to/project",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "last_assistant_message": "The login form now validates the email."
+}
+```
+
+**Processing Steps**:
+
+```typescript
+// 1. Take last_assistant_message from the hook input. When it is empty,
+//    read the last assistant message from the transcript JSONL
+// No message in either place: no summary is requested
+
+// 2. Send summarization request (one attempt, no retry)
+POST http://127.0.0.1:<worker-port>/api/sessions/summarize
+Body: {
+  contentSessionId: session_id,
+  platformSource,
+  last_assistant_message: string,
+  enqueuedAtEpochMs: Date.now()  // when the turn ended, so the summary is filed under it
+}
+Timeout: CLAUDE_MEM_HOOK_HANDOFF_TIMEOUT_MS (250ms, 1000ms on Windows)
+```
+
+<Note>
+The summary hook does not call `POST /api/processing`, and that route is not a spinner toggle. It is a localhost-only operator retry. `{ "isProcessing": false }` restarts the observer for every active session that holds buffered work and has no generator running. That includes pauses the automatic resume sweep leaves alone, such as a refused credential or a transport failure. The response's `scheduledSessions` reports how many sessions were retried. `{ "isProcessing": true }` is accepted and does nothing.
+</Note>
+
+**Worker Processing**:
+1. Queues summarization for SDK agent
+2. Agent calls Claude to generate structured summary
+3. Summary stored in database with fields: `request`, `investigated`, `learned`, `completed`, `next_steps`
+
+**Output**:
+```json
+{ "continue": true, "suppressOutput": true }
+```
+
+**Implementation**: `src/cli/handlers/summarize.ts`
+
+---
+
+## Stage 5: SessionEnd
+
+**Timing**: When Claude Code session closes (exit, clear, logout, etc.)
+
+**Hook**: `claude-mem hook claude-code session-end`
+
+### Sequence Diagram
+
+```mermaid
+sequenceDiagram
+    participant User
+    participant IDE as IDE/Extension
+    participant CleanupHook as session-end hook
+    participant Spool as Hook spool (disk)
+    participant Worker as Worker Service
+    participant DB as SQLite Database
+    participant SSE as SSE Clients (Viewer UI)
+
+    User->>IDE: Closes session<br/>(exit, clear, logout)
+    IDE->>CleanupHook: SessionEnd hook triggered<br/>{ session_id, cwd, transcript_path, reason }
+
+    CleanupHook->>Spool: Write session_end entry<br/>{ contentSessionId, platformSource }
+    CleanupHook->>Worker: POST /api/spool/nudge<br/>(250ms timeout, result ignored)
+
+    CleanupHook-->>IDE: { continue: true, suppressOutput: true }
+    IDE-->>User: Session closed
+
+    Note over Worker,SSE: Async path
+
+    Worker->>Spool: Read the entry<br/>(removed once accepted)
+    Worker->>Worker: Lookup sessionDbId from contentSessionId
+    Worker->>Worker: Finish observations and summaries still queued
+    Worker->>DB: UPDATE sdk_sessions<br/>SET status = 'completed', completed_at = NOW()<br/>WHERE id = sessionDbId
+    Worker->>SSE: Broadcast session completion event<br/>(for live viewer UI updates)
+
+    SSE-->>SSE: Update UI to show session as completed
+
+    Note over CleanupHook,SSE: Total sync time: ~2ms
+```
+
+**Key Pattern:** Session completion is tracked for analytics and UI updates, but doesn't prevent the user from closing the IDE.
+
+**Input** (via stdin):
+```json
+{
+  "session_id": "claude-session-123",
+  "cwd": "/path/to/project",
+  "transcript_path": "/path/to/transcript.jsonl",
+  "reason": "exit"
+}
+```
+
+**Processing Steps**:
+
+```typescript
+// 1. Write the request to the spool in the data directory. It survives
+//    a worker that is down or restarting
+spoolHookEvent('session_end', { contentSessionId: session_id, platformSource })
+
+// 2. Nudge the worker to read the spool now
+POST http://127.0.0.1:<worker-port>/api/spool/nudge
+```
+
+An integration without the spool sends the same request over HTTP:
+
+```typescript
+POST http://127.0.0.1:<worker-port>/api/sessions/session-end
+Body: {
+  contentSessionId: session_id,
+  platformSource
+}
+// Reply: { status: 'accepted' }, 'unknown_session' when the worker has no such session,
+// or 'skipped' when the user deleted it
+```
+
+**Worker Processing**:
+1. Finds session by `contentSessionId` and `platformSource`
+2. Lets observations and summaries that are still queued finish
+3. Marks session as 'completed' in database
+4. Broadcasts session completion event to SSE clients
+
+**Output**:
+```json
+{ "continue": true, "suppressOutput": true }
+```
+
+**Implementation**: `src/cli/handlers/session-end.ts`
+
+---
+
+## Session State Machine
+
+Understanding session lifecycle and state transitions:
+
+```mermaid
+stateDiagram-v2
+    [*] --> Initialized: SessionStart hook<br/>(generate session_id)
+
+    Initialized --> Active: UserPromptSubmit<br/>(first prompt)
+
+    Active --> Active: UserPromptSubmit<br/>(continuation prompts)<br/>promptNumber++
+
+    Active --> ObservationQueued: PostToolUse hook<br/>(tool execution captured)
+
+    ObservationQueued --> Active: Observation processed<br/>(async, non-blocking)
+
+    Active --> Summarizing: Stop hook<br/>(user pauses/stops)
+
+    Summarizing --> Active: User resumes<br/>(new prompt submitted)
+
+    Summarizing --> Completed: SessionEnd hook<br/>(session closes)
+
+    Active --> Completed: SessionEnd hook<br/>(session closes)
+
+    Completed --> [*]
+
+    note right of Active
+        session_id: constant (e.g., "claude-session-abc123")
+        sessionDbId: constant (e.g., 42)
+        promptNumber: increments (1, 2, 3, ...)
+        All operations use same sessionDbId
+    end note
+
+    note right of ObservationQueued
+        Fire-and-forget HTTP
+        AI compression happens async
+        IDE never blocks
+    end note
+```
+
+**Key Insights:**
+- `session_id` never changes during a conversation
+- `sessionDbId` is the database primary key for the session
+- `promptNumber` increments with each user prompt
+- State transitions are non-blocking (fire-and-forget pattern)
+
+---
+
+## Database Schema
+
+The session-centric data model that enables cross-session memory:
+
+```mermaid
+erDiagram
+    SDK_SESSIONS ||--o{ USER_PROMPTS : "has many"
+    SDK_SESSIONS ||--o{ OBSERVATIONS : "has many"
+    SDK_SESSIONS ||--o{ SESSION_SUMMARIES : "has many"
+
+    SDK_SESSIONS {
+        integer id PK "sessionDbId"
+        text content_session_id UK "From IDE (e.g., 'claude-session-123'), unique per platform_source"
+        text platform_source UK "Host, 'claude' by default"
+        text memory_session_id UK "Links observations and summaries, set by the first observer run"
+        text project "Project name resolved from cwd"
+        text user_prompt "Initial prompt that started session"
+        text status "active | completed | failed"
+        text started_at
+        text completed_at
+    }
+
+    USER_PROMPTS {
+        integer id PK
+        integer session_db_id FK "References SDK_SESSIONS.id"
+        text content_session_id "Same value as in SDK_SESSIONS"
+        integer prompt_number "1, 2, 3, ..."
+        text prompt_text "User's actual prompt (tags stripped)"
+        text created_at
+    }
+
+    OBSERVATIONS {
+        integer id PK
+        text memory_session_id FK "References SDK_SESSIONS.memory_session_id"
+        integer prompt_number "Which prompt this observation belongs to"
+        text type "bugfix, feature, discovery, etc."
+        text title "AI-generated"
+        text narrative "AI-generated"
+        text facts "AI-generated, JSON array"
+        text files_read "JSON array"
+        text files_modified "JSON array"
+        text created_at
+    }
+
+    SESSION_SUMMARIES {
+        integer id PK
+        text memory_session_id FK "References SDK_SESSIONS.memory_session_id"
+        text request "What user requested"
+        text investigated "What was explored"
+        text learned "What was discovered"
+        text completed "What was accomplished"
+        text next_steps "What remains to be done"
+        text created_at
+    }
+```
+
+The diagram shows the main columns, not all of them.
+
+**Idempotency Pattern:**
+
+```sql
+-- One transaction in createSDKSession, so the same session always maps to the same sessionDbId
+SELECT id FROM sdk_sessions WHERE platform_source = ? AND content_session_id = ?;
+
+-- If a row exists, its id is returned
+-- If not, a new row is inserted and its id returned
+```
+
+**Foreign Key Cascade:**
+
+`user_prompts.session_db_id` references `sdk_sessions.id`. `observations` and `session_summaries` reference `sdk_sessions.memory_session_id`. This ensures:
+- All data for a session is reachable from its `sdk_sessions` row
+- Session deletions cascade to child tables
+- Efficient joins for context injection
+
+<Warning>
+Never generate your own session IDs. Always use the `session_id` provided by the IDE - this is the source of truth for linking all data together.
+</Warning>
+
+---
+
+## Privacy & Tag Stripping
+
+### Dual-Tag System
+
+```typescript
+// User-Level Privacy Control (manual)
+<private>sensitive data</private>
+
+// System-Level Recursion Prevention (auto-injected)
+<claude-mem-context>...</claude-mem-context>
+```
+
+### Processing Pipeline
+
+**Location**: `src/utils/tag-stripping.ts`
+
+```typescript
+// Called by: new-hook.js (user prompts) and save-hook.js (tool_input, tool_response)
+stripMemoryTags(content: string): string
+```
+
+**Execution Order** (Edge Processing):
+1. `new-hook.js` strips tags from user prompt before saving
+2. `save-hook.js` strips tags from tool data before sending to worker
+3. Worker strips tags again (defense in depth) before storing
+
+---
+
+## SDK Agent Processing
+
+### Query Loop (Event-Driven)
+
+**Location**: `src/services/worker/SDKAgent.ts`
+
+```typescript
+async startSession(session: ActiveSession, worker?: any) {
+  // 1. Create event-driven message generator
+  const messageGenerator = this.createMessageGenerator(session)
+
+  // 2. Run Agent SDK query loop
+  const queryResult = query({
+    prompt: messageGenerator,
+    options: {
+      model: 'claude-sonnet-5',
+      disallowedTools: ['Bash', 'Read', 'Write', ...],  // Observer-only
+      abortController: session.abortController
+    }
+  })
+
+  // 3. Process responses
+  for await (const message of queryResult) {
+    if (message.type === 'assistant') {
+      await this.processSDKResponse(session, text, worker)
+    }
+  }
+}
+```
+
+### Message Types
+
+The message generator yields three types of prompts:
+
+1. **Initial Prompt** (prompt #1): Full instructions for starting observation
+2. **Continuation Prompt** (prompt #2+): Context-only for continuing work
+3. **Observation Prompts**: Tool use data to compress into observations
+4. **Summary Prompts**: Session data to summarize
+
+---
+
+## Implementation Checklist
+
+For developers implementing this pattern on other platforms:
+
+### Hook Registration
+- [ ] Define hook entry points in platform config
+- [ ] 5 hook types: SessionStart (2 hooks), UserPromptSubmit, PostToolUse, Stop, SessionEnd
+- [ ] Prefer exec-form hook entries (`command` + `args`, no shell) when the host supports them
+- [ ] Pass `session_id`, `cwd`, and context-specific data
+
+### Database Schema
+- [ ] SQLite with WAL mode
+- [ ] 4 main tables: `sdk_sessions`, `user_prompts`, `observations`, `session_summaries`
+- [ ] Indices for common queries
+
+### Worker Service
+- [ ] HTTP server on configured worker port
+- [ ] Bun runtime for process management
+- [ ] 3 core services: SessionManager, SDKAgent, DatabaseManager
+
+### Hook Implementation
+- [ ] context-hook: `GET /api/context/inject` (with health check)
+- [ ] new-hook: `POST /api/sessions/init` with every prompt
+- [ ] save-hook: Skip low-value tools, `POST /api/sessions/observations`
+- [ ] summary-hook: Last assistant message, `POST /api/sessions/summarize`
+- [ ] cleanup-hook: `POST /api/sessions/session-end`
+
+### Privacy & Tags
+- [ ] Implement `stripMemoryTags()`
+- [ ] Process tags at hook layer (edge processing)
+- [ ] Max tag count = 100 (ReDoS protection)
+
+### SDK Integration
+- [ ] Call Claude Agent SDK to process observations/summaries
+- [ ] Parse XML responses for structured data
+- [ ] Store to database + sync to vector DB
+
+---
+
+## Key Design Principles
+
+1. **Session ID is Source of Truth**: Never generate your own session IDs
+2. **Idempotent Database Operations**: One `sdk_sessions` row per host and session ID
+3. **Edge Processing for Privacy**: Strip tags at hook layer before data reaches worker
+4. **Fire-and-Forget for Non-Blocking**: HTTP timeouts prevent IDE blocking
+5. **Event-Driven, Not Polling**: Zero-latency queue notification to SDK agent
+6. **Everything Saves Always**: No "orphaned" sessions
+
+---
+
+## Common Pitfalls
+
+| Problem | Root Cause | Solution |
+|---------|-----------|----------|
+| Session ID mismatch | Different `session_id` used in different hooks | Always use ID from hook input |
+| Duplicate sessions | Creating new session instead of using existing | Send the same `contentSessionId` and `platformSource` on every call |
+| Blocking IDE | Waiting for full response | Use fire-and-forget with short timeouts |
+| Memory tags in DB | Stripping tags in wrong layer | Strip at hook layer, before HTTP send |
+| Worker not found | Health check too fast | Add retry loop with exponential backoff |
+
+---
+
+## Related Documentation
+
+- [Worker Service](/architecture/worker-service) - HTTP API and async processing
+- [Database Schema](/architecture/database) - SQLite tables and FTS5 search
+- [Privacy Tags](/usage/private-tags) - Using `<private>` tags
+- [Troubleshooting](/troubleshooting) - Common hook issues

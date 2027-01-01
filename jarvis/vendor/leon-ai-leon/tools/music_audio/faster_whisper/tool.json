@@ -1,0 +1,95 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "faster_whisper",
+  "toolkit_id": "music_audio",
+  "name": "faster-whisper",
+  "version": "1.0.3",
+  "description": "Transcribe speech with Faster Whisper.",
+  "icon_name": "mic-2-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/faster_whisper-v1.0.1/faster_whisper_1.0.1-linux-x86_64",
+      "sha256": "90599af1703c767ad1744261c4276bda083fca00e77be44670ada948335d9e10"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/faster_whisper-v1.0.1/faster_whisper_1.0.1-linux-aarch64",
+      "sha256": "2b8654589c0015723c99212def49cd860de6376cbc21cf5744f105c4611bb3b0"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/faster_whisper-v1.0.1/faster_whisper_1.0.1-macosx-x86_64",
+      "sha256": "776118fb99f5d6768f9e576f770717ccce145a095a4a2ad00467ec97272bf136"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/faster_whisper-v1.0.1/faster_whisper_1.0.1-macosx-arm64",
+      "sha256": "231693210706208d890d27696b8ff58f70afb5572bf785af8e6932852f434d79"
+    },
+    "win-amd64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/faster_whisper-v1.0.1/faster_whisper_1.0.1-win-amd64.exe",
+      "sha256": "227d762a92e6a664fdb5c512d324206b7cd432decd4281c9cca255939c9779a3"
+    }
+  },
+  "resources": {
+    "faster-whisper-large-v3": [
+      "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/config.json?download=true",
+      "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/model.bin?download=true",
+      "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/preprocessor_config.json?download=true",
+      "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/tokenizer.json?download=true",
+      "https://huggingface.co/Systran/faster-whisper-large-v3/resolve/main/vocabulary.json?download=true"
+    ]
+  },
+  "functions": {
+    "transcribeToFile": {
+      "description": "Transcribe audio to a file using faster-whisper.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inputPath": {
+            "type": "string"
+          },
+          "outputPath": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          },
+          "cpuThreads": {
+            "type": "number"
+          },
+          "downloadRoot": {
+            "type": "string"
+          },
+          "localFilesOnly": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "inputPath",
+          "outputPath"
+        ]
+      }
+    }
+  }
+}

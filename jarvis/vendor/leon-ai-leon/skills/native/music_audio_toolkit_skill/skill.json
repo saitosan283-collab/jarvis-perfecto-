@@ -1,0 +1,70 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Music Audio Toolkit",
+  "icon_name": "music-2-line",
+  "bridge": "nodejs",
+  "version": "1.0.1",
+  "description": "Transcribe audio, dub recordings and separate vocals for other skills.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "actions": {
+    "transcribe_audio": {
+      "type": "logic",
+      "description": "Transcribe audio to text using the configured provider (e.g., faster_whisper, openai_audio).",
+      "parameters": {
+        "audio_path": {
+          "type": "string",
+          "description": "Path to the audio file to transcribe (optional when called from other skills that manage audio context)."
+        }
+      },
+      "optional_parameters": ["audio_path"]
+    },
+    "dub_audio": {
+      "type": "logic",
+      "description": "Dub audio or video into another language with ElevenLabs.",
+      "parameters": {
+        "audio_path": {
+          "type": "string",
+          "description": "Path to the audio or video file to dub (optional when called from other skills that manage audio context)."
+        },
+        "target_language": {
+          "type": "string",
+          "description": "Target language code for dubbing (e.g., 'es' for Spanish, 'fr' for French, 'zh' for Chinese)."
+        }
+      },
+      "optional_parameters": ["audio_path", "target_language"]
+    },
+    "split_instrumental_vocal": {
+      "type": "logic",
+      "description": "Split audio into instrumental and vocal tracks using Ultimate Vocal Remover ONNX.",
+      "parameters": {
+        "audio_path": {
+          "type": "string",
+          "description": "Path to the audio file to split."
+        }
+      },
+      "optional_parameters": ["audio_path"]
+    }
+  }
+}

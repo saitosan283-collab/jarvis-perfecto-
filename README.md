@@ -67,3 +67,13 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 - `worker.js`: Worker Cloudflare con rutas CRM, asistente, memoria y estadísticas.
 - `apis.json`: catálogo completo de APIs de `public-apis/public-apis` y conectores sin clave usados por los agentes.
 - `README.md`: configuración, alcance y límites de la integración.
+
+## Ventana 4 y agentes locales
+
+La Ventana 4 «Progreso personal» añade Calendario, Mi Día, Mi Tiempo, Mi Cuerpo
+y Mi Vida. Sus datos se guardan solo en el almacenamiento local de este
+navegador; no modifica el Calendario ni el Panel existentes. El detalle de los
+diez agentes, sus límites y los repositorios de referencia está en
+[`jarvis/README_TODOS_LOS_AGENTES.md`](jarvis/README_TODOS_LOS_AGENTES.md).
+Los agentes son módulos locales: las acciones externas y los cambios de código
+no se ejecutan sin aprobación.

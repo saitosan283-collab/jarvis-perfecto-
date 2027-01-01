@@ -1,0 +1,166 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "chatterbox_onnx",
+  "toolkit_id": "music_audio",
+  "name": "Chatterbox ONNX",
+  "version": "1.0.2",
+  "description": "Synthesize speech and clone voices with Chatterbox ONNX.",
+  "icon_name": "chat-voice-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/chatterbox_onnx-v1.1.2/chatterbox_onnx_1.1.2-linux-x86_64",
+      "sha256": "8d0ea5a02642a8171d92f6ce04ca83a133b8cc4859b8105bb463c4b954968841"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/chatterbox_onnx-v1.1.2/chatterbox_onnx_1.1.2-linux-aarch64",
+      "sha256": "1063e3efff5a0ef283eff1d30420faa691f9254d86991a42a0eb7067036a4076"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/chatterbox_onnx-v1.1.2/chatterbox_onnx_1.1.2-macosx-x86_64",
+      "sha256": "a1dfcd695a23ae6568ab2697b972c9a5dc84feaf7be1c1a289ebd80a73c383e3"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/chatterbox_onnx-v1.1.2/chatterbox_onnx_1.1.2-macosx-arm64",
+      "sha256": "92cffcb129089af3137e5ad55536bc76454fb096b3034bdef2391475327e1e97"
+    },
+    "win-amd64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/chatterbox_onnx-v1.1.2/chatterbox_onnx_1.1.2-win-amd64.exe",
+      "sha256": "7c1fc001f14d61a3ef41dd980a826d3821210080bdec738a0c52f42e3a31cdb8"
+    }
+  },
+  "resources": {
+    "chatterbox-multilingual-onnx": [
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/Cangjie5_TC.json?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/default_voice.wav?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/tokenizer.json?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/conditional_decoder.onnx?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/conditional_decoder.onnx_data?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/embed_tokens.onnx?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/embed_tokens.onnx_data?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/language_model_q4.onnx?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/language_model_q4.onnx_data?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/speech_encoder.onnx?download=true",
+      "https://huggingface.co/onnx-community/chatterbox-multilingual-ONNX/resolve/main/onnx/speech_encoder.onnx_data?download=true"
+    ]
+  },
+  "functions": {
+    "synthesizeSpeechToFiles": {
+      "description": "Synthesize speech from text using Chatterbox ONNX.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "tasks": {
+            "oneOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "text": {
+                    "type": "string"
+                  },
+                  "target_language": {
+                    "type": "string"
+                  },
+                  "audio_path": {
+                    "type": "string"
+                  },
+                  "voice_name": {
+                    "type": "string"
+                  },
+                  "speaker_reference_path": {
+                    "type": "string"
+                  },
+                  "cfg_strength": {
+                    "type": "number"
+                  },
+                  "exaggeration": {
+                    "type": "number"
+                  },
+                  "temperature": {
+                    "type": "number"
+                  },
+                  "auto_split": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "text",
+                  "audio_path"
+                ],
+                "additionalProperties": false
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "text": {
+                      "type": "string"
+                    },
+                    "target_language": {
+                      "type": "string"
+                    },
+                    "audio_path": {
+                      "type": "string"
+                    },
+                    "voice_name": {
+                      "type": "string"
+                    },
+                    "speaker_reference_path": {
+                      "type": "string"
+                    },
+                    "cfg_strength": {
+                      "type": "number"
+                    },
+                    "exaggeration": {
+                      "type": "number"
+                    },
+                    "temperature": {
+                      "type": "number"
+                    },
+                    "auto_split": {
+                      "type": "boolean"
+                    }
+                  },
+                  "required": [
+                    "text",
+                    "audio_path"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            ]
+          },
+          "cudaRuntimePath": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "tasks"
+        ]
+      }
+    }
+  }
+}

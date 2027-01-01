@@ -1,0 +1,326 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "browser-use",
+  "toolkit_id": "browser_use",
+  "name": "browser-use",
+  "version": "1.9.2",
+  "execution_target": "device",
+  "description": "Operate an existing signed-in Chromium browser through Browser Use. Discover live browsers automatically, preferring the system default unless a browser is configured.",
+  "progressive_guidance": "Use navigate to open a known URL, inspect to discover the current page and its controls, and act on observed targets. For known controls prefer act with tab_id and steps. Use run for custom extraction, conditional logic or explicit readiness checks. Use record for a browser demonstration within one observed tab. Reuse observed targets and the selected browser; avoid returning to the model between predictable steps. Helpers activate the working tab and record outcomes for shared recovery. A changed page is not task completion; inspect failure evidence before retrying or switching tools. After failure, not_sent means no input was delivered; unverifiable means it may have taken effect. Reinspect rather than replaying blindly. Leave dependency installation and daemon management to Leon.\nReactive results: leon_fill verifies only the entered field value. Before inspecting or choosing results, wait for the page's observed completion signal for that value, such as an advertised aria-busy becoming false, and verify the result identity. Existing text may also belong to the previous query; text presence alone does not establish refresh. leon_observe items include busy (boolean) and controls (controlled element IDs) only when the page advertises those ARIA attributes; absence is unknown. Use the observed field selector and controls relationship to scope readiness checks. If no completion signal exists, wait for a task-relevant change grounded in the page rather than an arbitrary delay or a guessed title.\nFor read-only navigation prefer the exact observed HTTP(S) link for results, filters or pagination. Honor explicit interaction requests. After a failed click check open tabs, then follow the link once if still on the source page. Verify URL and content. Do not invent page sentences or require unrelated text as a completion condition. A successful navigation followed by a failed content check needs inspection, not another click.\nFor research and comparisons, prefer structured data already exposed by the relevant page or an observed read-only endpoint over repeated card scraping. Ground endpoints and request parameters in page evidence; do not guess routes or bypass access controls. Verify active search parameters before comparing results. Use run to extract, filter, sort and summarize records in one bounded call; do not manipulate UI sorting when the available data can be sorted locally. Retain source URLs, record identities, units and coverage evidence with the requested fields. Distinguish advertised result counts from records actually retrieved; follow observed pagination only within the task scope. Missing fields remain unknown, not false or excluded. Return a useful shortlist with unresolved terms rather than exhaustively collecting unrelated offers.",
+  "icon_name": "window-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "functions": {
+    "run": {
+      "device_allowed": false,
+      "description": "Execute Python when act steps cannot express the workflow, such as conditional logic or structured extraction. The browser session persists. Print compact evidence.",
+      "progressive_guidance": "Use synchronous Python without top-level await. Browser state persists, variables reset. Batch grounded actions with their readback. Use the observed control directly when visible. For search, prefer the observed submit button and inspect the returned new_tabs or page change in the same call. Stop on ambiguity. Prefer batches under 60s, report progress for longer work. Print compact evidence with source URLs and coverage or print(leon_observe()) alone for JSON controls. The working directory holds session artifacts. Attach images with screenshot.\nPre-imported helpers\n- list_tabs(), current_tab(), switch_tab(target), new_tab(url), goto_url(url), close_tab(target). Use observed targetId values. switch_tab returns a session ID. Get tab ID from current_tab()[\"targetId\"].\n- leon_observe(offset=0, limit=40) returns a dict with items, tab_id, state_id, total and next_offset. Optional selector filters returned elements. Paginate as needed. Pass the matching item itself to leon_click or leon_fill. A string is a CSS selector, never a ref. For duplicate matches, narrow by observed text and context.\n- leon_click(target, expect=None, timeout=10) clicks once. Use expect only for a new read-only JS condition or Python predicate. Focus or page change alone proves no submission. For ordinary navigation to a verified link, use goto_url with its observed href and verify the destination. For a click that may open results, use result = leon_click(item) and inspect result.get('new_tabs') in the same batch. Switch to the matching targetId before reading results.\n- For a visual target inside a canvas, locate it from the screenshot or bitmap. Convert its center once to viewport CSS pixels using the displayed content bounds. Check the point, call click_at_xy(x, y) once and wait for the visible result. If a sample misses, locate the target across the canvas instead of resampling the same point.\n- leon_fill(target,value) verifies input. leon_select(target,value) verifies an exact enabled HTML option value. Inspect options first, using js for truncated lists. Open and inspect custom widgets before choosing. Check reactive results separately.\n- leon_wait(condition, timeout=10) polls a read-only JS expression in the selected tab or a Python predicate. Never wait for a guessed URL fragment. Check list_tabs() after submission before waiting on the original tab.\n- leon_download(target,expected_text=None,timeout=20) returns path, SHA256, size and PDF evidence. Pass observed document IDs to verify identity. Never rename unfinished files.\n- upload_file(selector,path) accepts authorized absolute paths or a list. Inspect input label, accept and multiple, including hidden inputs. Verify attachment names, count and acceptance. Submit only with authorization.\n- page_info(), drain_events(), js(expression), cdp(method,**params), press_key(key), scroll(x,y,dy=-300,dx=0), wait_for_element(selector,timeout=10,visible=False), wait_for_load(timeout=15). Check current state before waiting for a future load event. Avoid synthetic clicks.\n- Check pending dialogs against the tab and message before authorized cdp(\"Page.handleJavaScriptDialog\",accept=True or False,promptText=\"...\"). The buffer spans tabs. Reinspect without replaying the trigger. Never suppress dialogs or approve browser or OS permissions.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Python. Call leon_click(selector) directly for an observed CSS selector or click_at_xy(x, y) for a visual point. Both are Python helpers, unavailable inside js(). If target lookup fails, skip the outcome wait. Print compact evidence."
+          }
+        },
+        "required": [
+          "code"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "timeout": {
+        "idleMs": 60000
+      }
+    },
+    "record": {
+      "device_allowed": false,
+      "description": "Run a grounded browser demonstration while recording the observed tab directly without a desktop picker. Returns a source videoPath for OpenScreen composition.",
+      "progressive_guidance": "Use an observed targetId and one bounded Python batch with the helpers from run. The recording follows the demonstrated tab through navigation. Keep the demonstration in that tab and verify each required outcome. Use leon_click or click_at_xy so delivered clicks are captured in the cursor track. Leave enough time to read each demonstrated result. Import videoPath using OpenScreen createProject and export with OpenScreen for the wallpaper, framing, cursor and zooms. This uses the existing authorized browser connection and requires Chromium tab recording support. A desktop recording is a separate capture choice.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tab_id": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Observed targetId of the tab to record."
+          },
+          "code": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Python using Browser Use helpers to demonstrate and verify the sequence."
+          }
+        },
+        "required": [
+          "tab_id",
+          "code"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "timeout": {
+        "idleMs": 60000,
+        "totalMs": 120000
+      }
+    },
+    "screenshot": {
+      "description": "Capture the current browser tab through the CLI and attach its screenshot to the model.",
+      "progressive_guidance": "Prefer inspect for exact page text and reusable targets. Use inspect to verify hidden or paginated items. For canvas targets without a control ref, use the visible target center and verify the result. With run, map the image to viewport CSS coordinates for click_at_xy.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {}
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "export_pdf": {
+      "device_allowed": false,
+      "description": "Save a web URL directly as a new PDF in one call. Uses a temporary tab in the selected browser and returns the verified path, bytes and pages. No preliminary inspection needed.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": { "type": "string", "description": "Source HTTP or HTTPS URL." },
+          "path": { "type": "string", "description": "New .pdf file in an existing directory. Use ~/ for home folders. Use an absolute path only if explicitly supplied or observed." }
+        },
+        "required": ["url", "path"]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "inspect": {
+      "description": "Inspect the current or an observed browser tab. Returns a concrete tab_id and compact visible controls with reusable target descriptors.",
+      "progressive_guidance": "Omit tab_id for the current tab, then reuse its ID. If unavailable, inspect a listed tab first. Default controls include frames and shadow trees. Use exact refs. CSS filters main-document elements only. Paginate until scope is known. Check results match the latest query. Missing ARIA attributes are unknown. For pending dialogs confirm the message and tab, as the buffer spans tabs.",
+      "deduplicate_calls": false,
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tab_id": {
+            "type": "string",
+            "description": "A tab_id returned by Browser Use. Omit to inspect the current tab."
+          },
+          "selector": {
+            "type": "string",
+            "description": "CSS selector for elements to return, such as table button or tbody tr. This is not a container scope. Defaults to controls and rows."
+          },
+          "offset": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 80
+          }
+        }
+      }
+    },
+    "navigate": {
+      "description": "Open an HTTP or HTTPS URL in the current or an observed tab and inspect the loaded page.",
+      "progressive_guidance": "Use an owner-supplied or observed destination. Check the final URL and content, then reuse tab_id.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "The HTTP or HTTPS URL to open."
+          },
+          "tab_id": {
+            "type": "string",
+            "description": "A tab_id returned by Browser Use. Omit to use the current tab."
+          }
+        },
+        "required": [
+          "url"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "act": {
+      "description": "Use steps for one or more actions on the observed tab. Each step uses its exact ref. Use upload or download as a standalone step.",
+      "progressive_guidance": "Batch predictable inputs up to the limit, counting repeats. Stop before decisions, navigation or approval. Match row context and ref. Use value for fill, append (exact suffix) and select (enabled HTML option value). Only toggles or verified one-position moves can precede another input. Inspect custom options after opening. Verify refreshed results, uploads and submission separately. Focus or page change alone proves none of these. Check partial effects before retrying. Upload to an observed input, or use native controls for an explicitly requested picker. Verify downloads against observed document IDs. Never rename unfinished files.",
+      "deduplicate_calls": false,
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      },
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "tab_id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "click",
+              "fill",
+              "select",
+              "download"
+            ]
+          },
+          "target": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "selector": {
+                "type": "string"
+              },
+              "text": {
+                "type": "string"
+              },
+              "tag": {
+                "type": "string"
+              },
+              "label": {
+                "type": "string"
+              },
+              "context": {
+                "type": "string",
+                "description": "Observed row or list-item context; preserves identity when repeated controls share a label."
+              }
+            },
+            "required": [
+              "selector"
+            ]
+          },
+          "value": {
+            "type": "string",
+            "description": "For fill: entered text. For select: exact enabled option value observed in inspect."
+          },
+          "expect": {
+            "type": "string",
+            "description": "Optional read-only JS postcondition for click; omit to observe page changes/new tabs automatically."
+          },
+          "expected_text": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Only for download. Document identity such as an invoice number observed on its page; do not substitute ledger dates or amounts."
+          },
+          "timeout": {
+            "type": "number",
+            "minimum": 0.1,
+            "maximum": 30,
+            "description": "Seconds to verify each click or download. Omit for the default."
+          },
+          "steps": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": {
+              "type": "object",
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "type": "string",
+                  "enum": [
+                    "click",
+                    "fill",
+                    "append",
+                    "select",
+                    "download",
+                    "upload"
+                  ]
+                },
+                "ref": {
+                  "type": "string",
+                  "description": "Exact ref returned for the observed control."
+                },
+                "value": {
+                  "type": "string"
+                },
+                "move": {
+                  "type": "string",
+                  "enum": [
+                    "previous",
+                    "next"
+                  ],
+                  "description": "Click only. Require the active item to move one sibling position in the indicated direction."
+                },
+                "repeat": {
+                  "type": "integer",
+                  "minimum": 1,
+                  "maximum": 8,
+                  "description": "Total clicks for move only. Rechecks after each click. Counts toward the 8-input limit."
+                },
+                "expected_text": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Only for download. Document identity such as an invoice number observed on its page; do not substitute ledger dates or amounts."
+                },
+                "paths": {
+                  "type": "array",
+                  "minItems": 1,
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "Upload only. Authorized absolute file paths on the browser device."
+                }
+              },
+              "required": [
+                "action",
+                "ref"
+              ]
+            }
+          }
+        },
+        "required": [
+          "tab_id"
+        ]
+      }
+    }
+  },
+  "concurrency": "serial"
+}
