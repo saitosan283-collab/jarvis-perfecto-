@@ -1,0 +1,79 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "crawlberg",
+  "toolkit_id": "search_web",
+  "name": "Crawlberg",
+  "version": "1.0.3",
+  "description": "Extract Markdown locally from public web pages and documents.",
+  "icon_name": "eye-line",
+  "concurrency": "serial",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "functions": {
+    "fetchUrl": {
+      "timeout": {
+        "idleMs": 120000,
+        "totalMs": 180000
+      },
+      "description": "Extract paginated Markdown directly from a public URL without JavaScript or OCR.",
+      "progressive_guidance": "Continue with nextOffsetChars on the same URL. Refresh from offset zero. A jsRenderHint signals possible missing content. Never bypass access challenges.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "url": {
+            "type": "string",
+            "description": "Public HTTP(S) URL without embedded credentials."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "offsetChars": {
+                "type": "integer",
+                "minimum": 0
+              },
+              "maxChars": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 40000
+              },
+              "refresh": {
+                "type": "boolean",
+                "description": "Refetch from the beginning; default false."
+              },
+              "allowInvalidCertificates": {
+                "type": "boolean",
+                "description": "Disable TLS certificate verification for this request, including redirects, only when the owner explicitly trusts the source and authorizes an unverified connection. Default false. Keep the same value for snapshot pagination. Results report tlsVerificationDisabled when enabled."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "url"
+        ],
+        "additionalProperties": false
+      }
+    }
+  }
+}

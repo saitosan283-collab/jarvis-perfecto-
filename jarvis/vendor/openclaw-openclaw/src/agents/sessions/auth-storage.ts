@@ -1,0 +1,58 @@
+import fs from "node:fs";
+import { dirname } from "node:path";
+import type { OpenClawConfig } from "../../config/types.openclaw.js";
+import { warnPluginSdkDeprecation } from "../../plugins/sdk-deprecation.js";
+import { getAgentDir } from "../config.js";
+import { AuthStorage as CoreAuthStorage } from "./auth-storage.core.js";
+
+export type { ApiKeyCredential, AuthStorageData } from "./auth-storage.core.js";
+export { OAuthProviderConfiguredUnavailableError } from "./auth-storage.core.js";
+export type AuthStorage = CoreAuthStorage;
+
+class AuthStorageLegacyPathMigrationRequiredError extends Error {
+  readonly code = "AUTH_PROFILE_MIGRATION_REQUIRED" as const;
+  readonly action = "migrate to AuthStorage.forAgentAsync(agentDir)" as const;
+
+  constructor() {
+    super(
+      "Deprecated AuthStorage path contains unmigrated credentials; run openclaw doctor --fix for standard agent auth.json or migrate plugin storage to AuthStorage.forAgentAsync(agentDir).",
+    );
+    this.name = "AuthStorageLegacyPathMigrationRequiredError";
+  }
+}
+
+function assertDeprecatedAuthStoragePathAbsent(authPath: string | undefined): void {
+  if (authPath && fs.existsSync(authPath)) {
+    throw new AuthStorageLegacyPathMigrationRequiredError();
+  }
+}
+
+const forAgent = CoreAuthStorage.forAgent;
+const forAgentAsync = CoreAuthStorage.forAgentAsync;
+
+export const AuthStorage = Object.assign(CoreAuthStorage, {
+  /** @deprecated Use forAgentAsync. Removal is pending until published plugins have migrated. */
+  forAgent(agentDir: string = getAgentDir(), config?: OpenClawConfig): AuthStorage {
+    return forAgent(agentDir, config);
+  },
+  async forAgentAsync(
+    agentDir: string = getAgentDir(),
+    config?: OpenClawConfig,
+  ): Promise<AuthStorage> {
+    return forAgentAsync(agentDir, config);
+  },
+  /**
+   * @deprecated Use AuthStorage.forAgentAsync(agentDir). The path-taking compatibility
+   * form remains supported; removal is pending until published plugins have migrated. It no longer reads or writes JSON.
+   */
+  create(authPath?: string): AuthStorage {
+    warnPluginSdkDeprecation({
+      family: "auth-profile-sync-operations",
+      method: "AuthStorage.create",
+      replacement: "AuthStorage.forAgentAsync",
+    });
+    assertDeprecatedAuthStoragePathAbsent(authPath);
+    return AuthStorage.forAgent(authPath ? dirname(authPath) : getAgentDir(), undefined);
+  },
+});
+Object.defineProperty(AuthStorage, "create", { enumerable: false });

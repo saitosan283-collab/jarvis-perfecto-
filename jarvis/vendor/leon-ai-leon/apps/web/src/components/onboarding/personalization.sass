@@ -1,0 +1,80 @@
+.introduction-music
+  position: fixed
+  z-index: 4
+  top: calc(var(--desktop-titlebar-height) + env(safe-area-inset-top) + var(--space-sm))
+  right: max(var(--space-md), env(safe-area-inset-right))
+
+.introduction-choices
+  display: grid
+  gap: var(--space-md)
+
+  > button
+    justify-self: start
+
+.introduction-memories
+  display: flex
+  flex-wrap: wrap
+  gap: var(--space-sm)
+  align-items: center
+
+@media (prefers-reduced-motion: no-preference)
+  .introduction-reply
+    animation: introduction-reply .55s var(--transition-timing-sidebar) backwards
+
+  .introduction-greeting > span
+    display: inline-block
+    transform-origin: 70% 75%
+    animation: introduction-wave 1.15s .32s ease-in-out
+
+@keyframes introduction-reply
+  from
+    opacity: 0
+    transform: translateY(var(--space-sm))
+
+@keyframes introduction-wave
+  0%, 100%
+    transform: rotate(0)
+  20%, 60%
+    transform: rotate(20deg)
+  40%, 80%
+    transform: rotate(-9deg)
+
+.introduction-details
+  display: grid
+  gap: var(--space-lg)
+
+  h3, .introduction-actions, .introduction-fact
+    display: flex
+    align-items: center
+    gap: var(--space-sm)
+
+  h3
+    font-size: var(--font-size-md)
+    font-weight: 600
+    margin: 0 0 var(--space-xs)
+
+    .app-icon
+      color: var(--color-accent)
+      font-size: var(--font-size-xl)
+
+  .introduction-actions
+    justify-content: space-between
+
+  .introduction-fact
+    padding-block: var(--space-sm)
+
+    + .introduction-fact
+      border-top: 1px solid var(--color-border-secondary)
+
+    > div
+      flex: 1
+      min-width: 0
+      display: grid
+      gap: var(--space-xs)
+      overflow-wrap: anywhere
+      color: var(--color-text)
+
+    small
+      font-size: var(--font-size-sm)
+      line-height: var(--line-height-md)
+      color: var(--color-text-secondary)

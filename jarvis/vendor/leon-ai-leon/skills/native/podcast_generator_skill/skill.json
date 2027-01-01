@@ -1,0 +1,41 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Podcast Generator",
+  "icon_name": "mic-2-line",
+  "bridge": "nodejs",
+  "version": "1.0.2",
+  "description": "Research a topic and generate a podcast with two speakers.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Leon"
+  },
+  "actions": {
+    "generate": {
+      "type": "logic",
+      "description": "Research a topic and generate a podcast of the requested length.",
+      "parameters": {
+        "topic": {
+          "type": "string",
+          "description": "Episode topic."
+        },
+        "duration": {
+          "type": "number",
+          "description": "Duration in minutes (1–30)."
+        }
+      },
+      "optional_parameters": ["duration"]
+    }
+  }
+}

@@ -1,0 +1,101 @@
+import { normalizeChatType, type ChatType } from "../channels/chat-type.js";
+import { isRouteBinding, listConfiguredBindings } from "../config/bindings.js";
+import type { AgentRouteBinding } from "../config/types.agents.js";
+import type { OpenClawConfig } from "../config/types.openclaw.js";
+import {
+  normalizePeerConstraint,
+  normalizeRouteBindingChannelId,
+  normalizeRouteBindingId,
+  normalizeRouteBindingRoles,
+  resolveNormalizedRouteBindingMatch,
+  routeBindingScopeMatches,
+} from "./binding-scope.js";
+import { peerKindMatches } from "./peer-kind-match.js";
+import { normalizeAgentId } from "./session-key.js";
+
+function resolveNormalizedBoundAccountMatch(binding: AgentRouteBinding) {
+  const baseMatch = resolveNormalizedRouteBindingMatch(binding);
+  const match = binding.match;
+  if (!baseMatch) {
+    return null;
+  }
+  const peer = normalizePeerConstraint(match.peer);
+  if (peer.state === "invalid") {
+    return null;
+  }
+  return {
+    ...baseMatch,
+    peer,
+    guildId: normalizeRouteBindingId(match.guildId) || null,
+    teamId: normalizeRouteBindingId(match.teamId) || null,
+    roles: normalizeRouteBindingRoles(match.roles),
+  };
+}
+
+export function resolveFirstBoundAccountId(params: {
+  cfg: OpenClawConfig;
+  channelId: string;
+  agentId: string;
+  peerId?: string;
+  exactPeerIdAliases?: string[];
+  peerKind?: ChatType;
+  groupSpace?: string | null;
+  memberRoleIds?: string[];
+}): string | undefined {
+  const normalizedChannel = normalizeRouteBindingChannelId(params.channelId);
+  if (!normalizedChannel) {
+    return undefined;
+  }
+  const normalizedAgentId = normalizeAgentId(params.agentId);
+  const exactPeerIds = new Set(
+    [params.peerId ?? "", ...(params.exactPeerIdAliases ?? [])]
+      .map((peerId) => peerId.trim())
+      .filter(Boolean),
+  );
+  const hasPeerContext = exactPeerIds.size > 0;
+  const normalizedPeerKind = normalizeChatType(params.peerKind);
+  let memberRoleIds: Set<string> | undefined;
+  const scope = {
+    groupSpace: params.groupSpace,
+    get memberRoleIds() {
+      return params.memberRoleIds ? (memberRoleIds ??= new Set(params.memberRoleIds)) : undefined;
+    },
+  };
+  let wildcardPeerMatch: string | undefined;
+  let channelOnlyFallback: string | undefined;
+  for (const binding of listConfiguredBindings(params.cfg)) {
+    if (!isRouteBinding(binding)) {
+      continue;
+    }
+    const resolved = resolveNormalizedBoundAccountMatch(binding);
+    if (
+      !resolved ||
+      resolved.channelId !== normalizedChannel ||
+      resolved.agentId !== normalizedAgentId
+    ) {
+      continue;
+    }
+    if (!routeBindingScopeMatches(resolved, scope)) {
+      continue;
+    }
+    if (!hasPeerContext) {
+      return resolved.accountId;
+    }
+    if (resolved.peer.state === "wildcard-kind") {
+      if (!normalizedPeerKind || !peerKindMatches(resolved.peer.kind, normalizedPeerKind)) {
+        continue;
+      }
+      wildcardPeerMatch ??= resolved.accountId;
+    } else if (resolved.peer.state === "valid") {
+      if (normalizedPeerKind && !peerKindMatches(resolved.peer.kind, normalizedPeerKind)) {
+        continue;
+      }
+      if (exactPeerIds.has(resolved.peer.id)) {
+        return resolved.accountId;
+      }
+    } else {
+      channelOnlyFallback ??= resolved.accountId;
+    }
+  }
+  return wildcardPeerMatch ?? channelOnlyFallback;
+}

@@ -1,0 +1,211 @@
+:root {
+  --deck-accent: __ACCENT_COLOR__;
+  --slidev-theme-primary: var(--deck-accent);
+}
+
+.slidev-layout {
+  --deck-paper: #fff;
+  --deck-ink: #000;
+  --deck-line: color-mix(in srgb, var(--deck-ink) 32%, transparent);
+  background: var(--deck-paper);
+  color: var(--deck-ink);
+  font-size: 1.5rem;
+  line-height: 1.5;
+  padding: 5rem 6rem;
+}
+
+.dark .slidev-layout {
+  --deck-paper: #000;
+  --deck-ink: #fff;
+}
+
+.slidev-layout h1 {
+  font-size: 3.75rem;
+  font-weight: 600;
+  line-height: 1.08;
+  letter-spacing: -0.045em;
+  margin: 0 0 1.5rem;
+  text-wrap: balance;
+}
+
+.slidev-layout.cover h1,
+.slidev-layout.section h1 {
+  font-size: 4.75rem;
+  line-height: 1.04;
+}
+
+.slidev-layout p,
+.slidev-layout h1 + p {
+  color: inherit;
+  line-height: 1.5;
+  margin: 0;
+  opacity: 1;
+}
+
+.slidev-layout a {
+  color: inherit;
+  text-decoration-color: var(--deck-accent);
+}
+
+.deck-cover {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 24rem;
+  align-items: center;
+  gap: 4rem;
+}
+
+.deck-cover p,
+.deck-section-copy {
+  max-width: 33rem;
+}
+
+.deck-section-copy {
+  margin-inline: auto;
+}
+
+.deck-constellation {
+  position: relative;
+  block-size: 12rem;
+}
+
+.deck-constellation .link {
+  position: absolute;
+  inline-size: 36%;
+  border-block-start: 1px solid var(--deck-ink);
+  transform-origin: left center;
+}
+
+.deck-constellation .link-a {
+  inset: 50% auto auto 10%;
+  transform: rotate(-35deg);
+}
+
+.deck-constellation .link-b {
+  inset: 9% auto auto 40%;
+  transform: rotate(35deg);
+}
+
+.deck-constellation .link-c {
+  inset: 50% auto auto 10%;
+  transform: rotate(35deg);
+}
+
+.deck-constellation .link-d {
+  inset: 91% auto auto 40%;
+  transform: rotate(-35deg);
+}
+
+.deck-constellation .node,
+.deck-flow-node {
+  position: absolute;
+  inline-size: 0.75rem;
+  block-size: 0.75rem;
+  border: 1px solid var(--deck-ink);
+  border-radius: 50%;
+  background: var(--deck-paper);
+  transform: translate(-50%, -50%);
+}
+
+.deck-constellation .node-in {
+  inset: 50% auto auto 10%;
+}
+
+.deck-constellation .node-upper {
+  inset: 9% auto auto 40%;
+}
+
+.deck-constellation .node-lower {
+  inset: 91% auto auto 40%;
+}
+
+.deck-constellation .node-out {
+  inset: 50% auto auto 70%;
+  background: var(--deck-accent);
+}
+
+.deck-flow {
+  position: relative;
+  block-size: 4rem;
+  margin: 3.5rem 0 1.25rem;
+}
+
+.deck-flow::before {
+  content: '';
+  position: absolute;
+  inset: 50% 16.67% auto;
+  border-block-start: 1px solid var(--deck-ink);
+}
+
+.deck-flow-node {
+  inset-block-start: 50%;
+}
+
+.deck-flow-start {
+  inset-inline-start: 16.67%;
+}
+
+.deck-flow-middle {
+  inset-inline-start: 50%;
+}
+
+.deck-flow-end {
+  inset-inline-start: 83.33%;
+}
+
+.deck-flow-signal {
+  inset-inline-start: 83.33%;
+  background: var(--deck-accent);
+}
+
+.deck-flow.is-active .deck-flow-signal {
+  animation: deck-flow-signal 4s ease-in-out infinite;
+}
+
+@keyframes deck-flow-signal {
+  0%, 14% {
+    inset-inline-start: 16.67%;
+  }
+
+  43%, 57% {
+    inset-inline-start: 50%;
+  }
+
+  86%, 100% {
+    inset-inline-start: 83.33%;
+  }
+}
+
+@media (prefers-reduced-motion: reduce), print {
+  .deck-flow.is-active .deck-flow-signal {
+    animation: none;
+  }
+}
+
+.deck-steps {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 2rem;
+  text-align: center;
+}
+
+.deck-steps h2,
+.deck-example h2 {
+  font-size: 1.5rem;
+  font-weight: 650;
+  margin: 0 0 0.55rem;
+}
+
+.deck-steps p,
+.deck-example p {
+  font-size: 1.2rem;
+}
+
+.slidev-layout.two-cols {
+  gap: 4rem;
+}
+
+.deck-example {
+  border-block-start: 1px solid var(--deck-line);
+  margin-block-start: 1rem;
+  padding-block-start: 1.5rem;
+}

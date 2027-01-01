@@ -1,0 +1,3396 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "cua",
+  "toolkit_id": "computer_use",
+  "name": "Cua Driver",
+  "version": "1.18.0",
+  "execution_target": "device",
+  "description": "Observe and operate native desktop applications, windows, and OS dialogs through Cua Driver. Use browser_use for websites.",
+  "progressive_guidance": "Check focused_element before typing. While web content is pending, observe the same window again. Verify edits from the resulting field values before reporting success. For exact text use accessibility, then the source app's Copy via copy_text, then OCR. Inspect the source tree or context menu before transcribing links. Empty trees don't rule out Copy. Zoom helps targeting.\nUse attached pixels directly, including zoom crops. Match window images to windows and desktop/menu images to desktop. Use only an element_token from the current window snapshot. Never build one from visual_state_id or a previous row. For named GNOME controls without tokens, click by exact name. For modified clicks include modifier in the click parameters. Use invoke_menu for observed menu-bar paths, even if listed in a window tree.\nInput is visible and can change focus. Reuse the final observation. Check uncertain effects before retrying. Target modals separately before resuming the parent.\nResolve identities before changing collections. Never add/remove items to investigate. Keep verified work and update plans at milestones. Identify fields before edits, verify values, clarify unresolved choices and honor no-submit limits. Verify actual playback beyond titles or static progress.\nBatch predictable act inputs. Copy the full capture_target, including kind=window with pid/window_id or kind=desktop with display_id. Use {action,parameters} for each non-keyboard step. For predictable positions on a stable surface, observe the window with live=false and include_screenshot=true, then group related clicks or drags in act.points. Use focus for a single click and steps for semantic controls or keys. Stop before layout changes, decisions or submission.",
+  "icon_name": "cursor-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "functions": {
+    "observe": {
+      "description": "Read a window without activation. Live tracks the front window for simple clicks and text. For shortcuts, modified keys or dialogs, start with live=false. For a stable grid or canvas already open, use live=false and include_screenshot=true, then act with points. Start named changes with open_app.",
+      "progressive_guidance": "Use browser inspection for webpages. Select by title, app or both IDs. Omit selectors for frontmost. Check app/title and reuse capture_target. Use query for missing controls and screenshots for visual work or pixels. For persistent visibility use bring_to_front with exact IDs only when authorized.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "live": {
+            "description": "Defaults to true except on Wayland, where true requests a native GNOME watch. Set false for SDK snapshots, shortcuts, semantic drags or dialogs.",
+            "type": "boolean"
+          },
+          "window_title": {
+            "description": "Exact visible title, unique globally or within app_name.",
+            "type": "string",
+            "minLength": 1
+          },
+          "query": {
+            "description": "Case-insensitive substring. Use a|b for alternatives.",
+            "type": "string",
+            "minLength": 1
+          },
+          "app_name": {
+            "description": "Exact registered name ignoring case. Linux also accepts a desktop ID or launcher name. Selects an existing window only. Omit with IDs.",
+            "type": "string",
+            "minLength": 1
+          },
+          "pid": {
+            "description": "Observed process ID. Supply with window_id.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "window_id": {
+            "description": "Observed native window ID. Supply with pid.",
+            "type": "integer",
+            "minimum": 1
+          },
+          "include_screenshot": {
+            "description": "Live views include pixels. Set false for an accessibility-only snapshot.",
+            "type": "boolean"
+          },
+          "since": {
+            "description": "Prior snapshot_id or latest for a diff or full refresh. Use the returned snapshot_id.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "open_app": {
+      "description": "Start here to interact with a named native app, even if running. Open and inspect it. Include shortcut only for a known first navigation step. For read-only inspection use observe.",
+      "progressive_guidance": "For a Linux folder, pass folder_path alone to open it in the file manager. Check location_verified. For apps reuse capture_target with act. On macOS use menu_destination for folders or new_document for a new document.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "folder_path": { "type": "string", "minLength": 1, "description": "Linux only. Use alone with an existing absolute or ~/ directory path. No keyboard input or screenshot needed." },
+          "app_name": { "type": "string", "description": "Exact name or macOS display name. Linux also accepts a desktop ID, publisher-qualified name or launcher name. Omit with bundle_id." },
+          "bundle_id": { "type": "string", "description": "Use only an observed bundle ID. Otherwise supply app_name." },
+          "shortcut": {
+            "type": "array",
+            "minItems": 2,
+            "items": { "type": "string", "minLength": 1 },
+            "description": "Navigate once in the verified front window, e.g. [\"cmd\",\",\"] for macOS settings or [\"ctrl\",\"f\"] for Windows/Linux Find. Never edit or submit."
+          },
+          "menu_destination": { "type": "string", "minLength": 1, "description": "Exact folder title. Navigate only if the window and an enabled menu command both show it." },
+          "new_document": { "type": "boolean", "description": "Choose New Document only in the native open panel. Existing documents are left alone." },
+          "wait_for_rows": { "type": "boolean", "description": "macOS only. Wait for rows and capture initial sort order if needed." },
+          "capture_after": { "type": "boolean", "description": "False for open-only requests. Defaults to true." }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "list_apps": {
+      "description": "List installed desktop applications and configured preferred_apps. Find a named app or select from installed candidates in one inventory read.",
+      "progressive_guidance": "Combine plausible names into a single queries array and check the installed matches before choosing a fallback. preferred_apps includes saved choices even when query filters the app list. found_in_desktop_inventory=false means no desktop entry matched, not that the app is absent: for a terminal-hosted app, consult ACTIVITY.md process ancestry and inspect the host's correct idle session. The terminal is its host, not a replacement for the selected app. Running time is not proof of preference. Remote context must describe the target device, not the server. Save a new preference only with owner confirmation.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "query": {
+            "description": "Optional case-insensitive app name, bundle ID, or launch-path substring.",
+            "minLength": 1,
+            "type": "string"
+          },
+          "queries": {
+            "description": "Check several alternative app names, bundle IDs, or launch-path substrings in one inventory read.",
+            "items": {
+              "minLength": 1,
+              "type": "string"
+            },
+            "minItems": 1,
+            "maxItems": 12,
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "list_windows": {
+      "description": "List native windows. Filter by app name or pid before choosing a window. Use on_screen_only for visible windows. Skip window_sharing_indicator entries.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "on_screen_only": {
+            "description": "When true, filter to visible windows only. Default false.",
+            "type": "boolean"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "app": {
+            "description": "Case-insensitive app name substring. macOS also accepts an exact bundle ID.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "windows": {
+                "description": "Native windows matching the requested filters.",
+                "items": {
+                  "additionalProperties": true,
+                  "properties": {
+                    "z_index": {
+                      "description": "Higher values are closer to the front. Null means the provider cannot observe stacking order; callers must not infer an order from array position or treat null as zero.",
+                      "type": [
+                        "integer",
+                        "null"
+                      ]
+                    }
+                  },
+                  "required": [
+                    "z_index"
+                  ],
+                  "type": "object"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "windows"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "health_report": {
+      "description": "Diagnose driver, permissions, accessibility, and screenshot capabilities after a concrete failure. Read the reported checks and remediation hints; do not run routinely before healthy actions.",
+      "progressive_guidance": "On macOS, follow the reported permission hints for the app or executable macOS attributes Leon's embedded driver to. Live uses the managed CuaDriver app's own permissions. Only the owner can approve system prompts.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "include": {
+            "description": "Omit on the first diagnostic call to run all checks. To filter later, copy exact checks[].name values from a previous report; do not invent category names. Wins over skip.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "skip": {
+            "description": "Skip these checks (canonical names). Ignored when `include` is set.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "get_window_state": {
+      "description": "Inspect the accessibility tree and, when available, a screenshot of one exact window.",
+      "progressive_guidance": "Read AX text before Copy or OCR. Semantic click needs its listed action (default press); focus other text fields using image pixels or keyboard. Retry an outer-frame-only tree at most once for a missing control. Reuse post-action evidence that shows the intended effect. Use bring_to_front with exact IDs when persistent foreground visibility is necessary and allowed. Observe changed or loading destinations (settle_ms), including new windows/dialogs, before continuing.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "include_screenshot": {
+            "description": "Omit for accessibility first on macOS or a verified tree if Wayland cannot capture the window. Set true to require a screenshot or false for accessibility only.",
+            "type": "boolean"
+          },
+          "max_depth": {
+            "description": "Optional depth limit for the accessibility walk. Anonymous layout wrappers can be traversed without spending a level. Omit for Leon's bounded default.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "max_elements": {
+            "description": "Optional accessibility walk limit. With a query, it caps matching rows. Without a query, it caps visited nodes. Omit for Leon's bounded default.",
+            "minimum": 1,
+            "type": "integer"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "query": {
+            "description": "Case-insensitive substring search. Use a|b to match either term. Returns matches and ancestors with original indices.",
+            "type": "string"
+          },
+          "window_id": {
+            "description": "Native window identifier from list_windows.",
+            "type": "integer"
+          },
+          "settle_ms": {
+            "description": "Optional bounded wait before observing a loading or transitioning interface. Does not repeat input or guarantee readiness. Omit for an immediate observation.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          },
+          "include_accessibility_tree": {
+            "description": "Default true. Set false for a screenshot-only observation when accessibility text is unnecessary. At least one of include_accessibility_tree/include_screenshot must be true.",
+            "type": "boolean"
+          },
+          "timeout_ms": {
+            "description": "Wall-clock budget for the accessibility walk, including time spent searching nonmatching rows. Omit for the platform default. Increase if a needed control is missing and truncation_reason reports a timeout.",
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000
+          },
+          "since": {
+            "description": "Compare with a snapshot_id or latest from this window and conversation. Keep query and walk limits unchanged. A missing baseline returns the full tree. Use the new snapshot_id and respect reindexed rows. Removed rows cannot be targeted.",
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "pid",
+          "window_id"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "zoom": {
+      "description": "Enlarge a region of the latest screenshot for precise targeting or reading after accessibility and Copy fail. Returns a crop with mapped input coordinates.",
+      "progressive_guidance": "Match the latest screenshot: scope=desktop for desktop/menu images, otherwise supply its pid/window_id. Inspect the crop before acting with its pixels and capture_target; never calculate offsets or convert them back to desktop/window coordinates, including inside copy_text. Never batch zoom with a dependent click. Observe the full target before another zoom. Reading zoom follows accessibility and an actual Copy attempt; targeting zoom can help locate a small Copy control.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "pid": {
+            "description": "Process owning the observed window. Omit for desktop zoom.",
+            "type": "integer"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x1": {
+            "type": "number",
+            "description": "Rectangle coordinate in the latest full desktop or window image, matching scope."
+          },
+          "x2": {
+            "type": "number",
+            "description": "Rectangle coordinate in the latest full desktop or window image, matching scope."
+          },
+          "y1": {
+            "type": "number",
+            "description": "Rectangle coordinate in the latest full desktop or window image, matching scope."
+          },
+          "y2": {
+            "type": "number",
+            "description": "Rectangle coordinate in the latest full desktop or window image, matching scope."
+          },
+          "purpose": {
+            "type": "string",
+            "enum": [
+              "act",
+              "read"
+            ],
+            "default": "act",
+            "description": "act: crop for controls. read: clean PNG crop for reading, enlarged up to 2x. Both support input in crop pixels with the returned capture_target. Neither is a fresh capture."
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "default": "window",
+            "description": "Match the observed image: desktop for get_desktop_state or a context-menu screenshot (omit pid/window_id), window for get_window_state (supply pid/window_id)."
+          }
+        },
+        "required": [
+          "x1",
+          "y1",
+          "x2",
+          "y2"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "get_desktop_state": {
+      "description": "Capture the visible desktop without an accessibility-tree walk. Use for current context, controls outside one window, or recovery after ineffective window actions.",
+      "progressive_guidance": "Use for visible context and controls outside one window, or recovery after ineffective window capture/input. For exact text or URLs, next inspect accessibility or the source's Copy action rather than transcribing the screenshot. Use desktop coordinates for this capture. If capture_coverage is x11_windows_only, native Wayland windows are missing from the image.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "settle_ms": {
+            "description": "Optional bounded wait before observing a loading or transitioning interface. Does not repeat input or guarantee readiness. Omit for an immediate observation.",
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "display": {
+                "description": "Display selected for the desktop capture.",
+                "type": "string"
+              },
+              "platform": {
+                "description": "Operating system of the device that captured the desktop.",
+                "enum": [
+                  "macos",
+                  "linux",
+                  "windows"
+                ],
+                "type": "string"
+              },
+              "scale_factor": {
+                "description": "Display scale relating logical screen dimensions to screenshot pixels.",
+                "type": "number"
+              },
+              "screen_height": {
+                "description": "Captured screen height in screen coordinate units.",
+                "type": "integer"
+              },
+              "screen_width": {
+                "description": "Captured screen width in screen coordinate units.",
+                "type": "integer"
+              },
+              "screenshot_file_path": {
+                "description": "Local path of the saved screenshot, when the driver returns one.",
+                "type": "string"
+              },
+              "screenshot_height": {
+                "description": "Captured image height in pixels.",
+                "type": "integer"
+              },
+              "screenshot_mime_type": {
+                "description": "Media type of the captured PNG screenshot.",
+                "const": "image/png"
+              },
+              "screenshot_width": {
+                "description": "Captured image width in pixels.",
+                "type": "integer"
+              }
+            },
+            "required": [
+              "platform",
+              "display",
+              "screenshot_width",
+              "screenshot_height",
+              "screen_width",
+              "screen_height",
+              "scale_factor",
+              "screenshot_mime_type"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "hover": {
+      "description": "Move the desktop pointer to reveal a hover menu or tooltip without clicking.",
+      "progressive_guidance": "Use a visible, unobscured target from the latest desktop screenshot and only when foreground interaction is permitted. Set capture_after=true to inspect the revealed tooltip/menu.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "target": {
+            "type": "object",
+            "description": "Supply both kind=desktop and display_id=primary.",
+            "additionalProperties": false,
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": [
+                  "desktop"
+                ]
+              },
+              "display_id": {
+                "type": "string",
+                "enum": [
+                  "primary"
+                ]
+              }
+            }
+          },
+          "x": {
+            "type": "number",
+            "description": "Horizontal pixel coordinate in the latest attached desktop image."
+          },
+          "y": {
+            "type": "number",
+            "description": "Vertical pixel coordinate in the latest attached desktop image."
+          },
+          "capture_after": {
+            "type": "boolean",
+            "description": "Capture the resulting desktop state after moving the pointer.",
+            "default": true
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          }
+        },
+        "required": [
+          "target",
+          "x",
+          "y"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "launch_app": {
+      "description": "Launch an app with arguments or URLs. Prefer open_app for a registered app. On Linux supply launch_path or name instead of a bundle ID.",
+      "progressive_guidance": "Continue in a relevant existing window before launching. Use the observed launch_path from list_apps when available. URLs use the OS default handler independently; put the URL in additional_arguments when the selected app matters. Inspect the new window before acting.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "additional_arguments": {
+            "description": "Extra command-line arguments passed to the exact launched application. Use browser_use to navigate webpages in the owner's existing browser session.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "bundle_id": {
+            "description": "Observed macOS or Windows application identifier. For names or Linux desktop IDs use open_app.",
+            "type": "string"
+          },
+          "launch_path": {
+            "description": "Round-trip the `launch_path` returned by `list_apps` \u2014 the Exec= command from the .desktop file with XDG field codes already stripped. Highest precedence on Linux; spawned directly via the system shell.",
+            "type": "string"
+          },
+          "name": {
+            "description": "App name or command to launch. Tried as a direct command first, then matched against installed .desktop applications (exact display name, desktop-file id, or Exec basename; else an unambiguous display-name substring).",
+            "type": "string"
+          },
+          "urls": {
+            "description": "URLs opened through the OS default handler, independently of launch_path or name. Do not use this when an exact browser was selected.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "bring_to_front": {
+      "description": "Bring a window forward and return its fresh screenshot and accessibility state in the same call when both pid and window_id are supplied.",
+      "progressive_guidance": "Use only when foreground interaction is permitted and persistent visibility is needed. For a covered target, including desktop follow-ups and canvas drags, supply both observed IDs and use the returned frame for the next action. Ordinary foreground input already activates its target and normally restores prior focus; foreground right-clicks keep the target in front so the menu remains available.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Defaults to true with exact pid and window_id. Set false to activate without a screenshot. A pid-only call activates without a screenshot.",
+            "type": "boolean"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "window_id": {
+            "description": "Exact native window ID from a recent observation. Omit for application-only activation.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pid"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "invoke_menu": {
+      "description": "Prefer for macOS navigation via an exact observed menu path. Omit wait_for_title for dialogs.",
+      "progressive_guidance": "Includes menu-bar entries. On macOS three dots match an ellipsis. Activation and restoration are automatic. Check the result.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "description": "Exact, immediate-child application menu path to resolve and invoke through\nthe operating system's accessibility API. Path labels are matched after\ntrimming surrounding whitespace and otherwise remain case-sensitive. On\nmacOS, three periods in a label also match the ellipsis character that\nnative menu titles use (`Save As...` finds `Save As\u2026`).",
+        "properties": {
+          "wait_for_title": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Exact destination title. Can follow a new front window of the same app."
+          },
+          "path": {
+            "items": {
+              "maxLength": 200,
+              "minLength": 1,
+              "type": "string"
+            },
+            "maxItems": 16,
+            "minItems": 1,
+            "type": "array"
+          },
+          "pid": {
+            "minimum": 1,
+            "type": "integer"
+          },
+          "window_id": {
+            "minimum": 1,
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pid",
+          "window_id",
+          "path"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "click": {
+      "description": "Click a current semantic element or a control in the latest matching screenshot. For multiple predictable points on a stable surface use act.points with a full window screenshot.",
+      "progressive_guidance": "Locate the control in the latest matching screenshot or use its current semantic token. After layout changes, re-locate the target instead of reusing old pixels. If a small target is uncertain, inspect a zoom first and pass crop pixels directly. For Copy, use copy_text to verify the clipboard. Inspect an opened context menu before choosing its item. Open dropdowns only for needed choices; retry only when new evidence changes the failure mode.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "button": {
+            "description": "Mouse button. Default: \"left\" (legacy back-compat). X11: routed via ButtonPress/Release with the matching evdev code. Native Wayland: only left-button is supported via the virtual-pointer protocol; right/middle return an error.",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "count": {
+            "description": "Element clicks support 1 or an unmodified left double-click. Pixels support 1 to 3.",
+            "minimum": 1,
+            "maximum": 3,
+            "type": "integer"
+          },
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "modifier": {
+            "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          },
+          "action": {
+            "type": "string",
+            "description": "Native action listed on the observed element; default press. Use open only when advertised. Unsupported actions are refused."
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "drag": {
+      "description": "Drag between two screenshot coordinates in one target window.",
+      "progressive_guidance": "On macOS, dragging a window target requires its exact window_id and moves the physical pointer.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "button": {
+            "description": "Mouse button. Default \"left\".",
+            "enum": [
+              "left",
+              "right",
+              "middle"
+            ],
+            "type": "string"
+          },
+          "duration_ms": {
+            "description": "Total drag duration. Default: 500.",
+            "maximum": 10000,
+            "minimum": 0,
+            "type": "integer"
+          },
+          "from_x": {
+            "type": "number"
+          },
+          "from_y": {
+            "type": "number"
+          },
+          "modifier": {
+            "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "steps": {
+            "description": "Intermediate MotionNotify events. Default: 20.",
+            "maximum": 200,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "to_x": {
+            "type": "number"
+          },
+          "to_y": {
+            "type": "number"
+          },
+          "window_id": {
+            "description": "Target window XID. Required.",
+            "type": "integer"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          }
+        },
+        "required": [
+          "from_x",
+          "from_y",
+          "to_x",
+          "to_y"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "drag_elements": {
+      "description": "Drag between two visible items in one window. Use both tokens from the current full window screenshot (snapshot_id:N for row [N]). If missing, observe with live=false, include_screenshot=true and no query. Verify the returned state.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1 },
+          "window_id": { "type": "integer", "minimum": 1 },
+          "from_element_token": { "type": "string", "minLength": 1 },
+          "to_element_token": { "type": "string", "minLength": 1 }
+        },
+        "required": ["pid", "window_id", "from_element_token", "to_element_token"]
+      },
+      "output_schema": { "type": "object", "additionalProperties": true }
+    },
+    "scroll": {
+      "description": "Scroll a target window or UI element in one direction.",
+      "progressive_guidance": "Survey long content in one direction with page-sized scrolls and capture_after=true. Reuse observations and stop at the end, repeated content, or sufficient evidence; state remaining uncertainty.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "amount": {
+            "maximum": 50,
+            "minimum": 1,
+            "type": "integer"
+          },
+          "by": {
+            "enum": [
+              "line",
+              "page"
+            ],
+            "type": "string"
+          },
+          "direction": {
+            "enum": [
+              "up",
+              "down",
+              "left",
+              "right"
+            ],
+            "type": "string"
+          },
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "Window-local screenshot-pixel X of the scroll target. Pass with y and without element_token.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Window-local screenshot-pixel Y of the scroll target. Pass with x and without element_token.",
+            "type": "number"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          }
+        },
+        "required": [
+          "direction"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "type_text": {
+      "description": "Type into a field; use mode=replace to focus once, select all and replace its value. Inspect the returned observation to verify the result.",
+      "progressive_guidance": "Use direct typing by default. Reserve method=paste for an authorized clipboard replacement when typing cannot preserve the value. Use mode=replace to focus once and replace the field value. Verify the returned observation before continuing. If input is partial or unchanged, inspect focus before retrying; do not append another copy or create shell clipboard helpers.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "method": {
+            "type": "string",
+            "enum": [
+              "type",
+              "paste"
+            ],
+            "description": "type (default) uses driver typing; paste writes clipboard text and pastes once into the target. Paste replaces the current clipboard contents."
+          },
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "text": {
+            "type": "string"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "Screenshot-pixel X of the field to type into \u2014 the element px action form. Pass x,y (no element_token) and the tool pixel-clicks there to establish real renderer focus, then types. Use for Chromium/Electron inputs the AX path can't reach. Read straight off the get_window_state PNG, same convention as click. For replacement use mode=replace. After a separate focus/select-all sequence, omit x/y to preserve selection.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Screenshot-pixel Y of the field (see x).",
+            "type": "number"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          },
+          "mode": {
+            "type": "string",
+            "enum": [
+              "insert",
+              "replace"
+            ],
+            "default": "insert",
+            "description": "insert types at the caret. replace selects all in the established field before typing; x/y or a current element handle focuses it once. Without a field selector, uses the already focused field."
+          },
+          "delay_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 200,
+            "description": "Typing pace in milliseconds per character for type_text with method=type. Omit or use 0 for batched typing; use a positive value only when the app drops rapid input or needs paced updates. Ignored for method=paste."
+          },
+          "literal": {
+            "type": "boolean",
+            "description": "For type_text with method=type, preserve trailing closing tags exactly as supplied. Use for literal markup or source code. Clipboard paste already preserves the full text."
+          }
+        },
+        "required": [
+          "text",
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "press_key": {
+      "description": "Press one key, with optional modifiers, in a target window.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "key": {
+            "description": "Canonical lowercase CUA key name. Use `return` to submit or commit, not `enter`; common names include `tab`, `escape`, `space`, `up`, `down`, `left`, `right`, `home`, `end`, `pageup`, `pagedown`, and `delete`. Letters, digits, and function keys use their lowercase form.",
+            "type": "string"
+          },
+          "modifiers": {
+            "items": {
+              "type": "string"
+            },
+            "type": "array"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "Screenshot-pixel X \u2014 the element px action form: pixel-click there to focus, then send the key. Use when the key must go to a Chromium/Electron surface the AX path can't focus. Pass with y, no element_token.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Screenshot-pixel Y (see x).",
+            "type": "number"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          }
+        },
+        "required": [
+          "key",
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "hotkey": {
+      "description": "Press a key combination in a target window.",
+      "progressive_guidance": "Inspect unfamiliar application/editor shortcut help before acting. Confirm the intended field or control has focus; a selection shortcut on page content may select rows instead of text.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "keys": {
+            "description": "Canonical lowercase CUA names for modifier(s) plus one non-modifier key, e.g. [\"ctrl\",\"c\"]. Use `return` rather than `enter`.",
+            "items": {
+              "type": "string"
+            },
+            "minItems": 2,
+            "type": "array"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "scope": {
+            "default": "window",
+            "enum": [
+              "window",
+              "desktop"
+            ],
+            "type": "string"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id from the observation.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "window_id": {
+            "type": "integer"
+          },
+          "x": {
+            "description": "Screenshot-pixel X \u2014 the element px action form: pixel-click there to focus, then send the combo (so e.g. Ctrl+V pastes into that field). Pass with y. Use for Chromium/Electron surfaces that need focus.",
+            "type": "number"
+          },
+          "y": {
+            "description": "Screenshot-pixel Y (see x).",
+            "type": "number"
+          },
+          "settle_ms": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 2000,
+            "description": "Optional wait after input and before the post-action capture, in milliseconds. Use for expected navigation or delayed dialogs. Requires capture_after=true; input is delivered only once."
+          }
+        },
+        "required": [
+          "keys",
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "perform_actions": {
+      "description": "One to eight inputs, one final observation. At most ONE x/y step, including type_text. Includes set_value for dropdowns; click/type/key inputs are already included.",
+      "progressive_guidance": "Batch predictable inputs, ending at the next decision or review. Use current tokens for observed controls; exact name plus optional native role resolves later controls from fresh state. Missing/ambiguous names stop. Prefer set_value for dropdowns, type_text for free text. Set target once for the batch; overrides need a complete target. After a named lookup/check use names or focused keys, never old tokens/pixels. At most ONE x/y step; additional clicks need tokens or exact names. Click needs the listed action (default press). wait_for/expect check literal text. Inspect final state and uncertain delivery before retrying. To continue across a known same-process dialog, use exactly two steps on the parent: one semantic left-click or key action, then set_value with wait_for_window (exact new dialog title), exact field name/role and desired value. The dialog must become uniquely frontmost. The tool verifies the field and stops there.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return a fresh observation after input (default true). For a batch, capture only after its final action.",
+            "type": "boolean"
+          },
+          "steps": {
+            "description": "Each step requires action and parameters. Inherit the batch target or supply a complete step target. At most one step can use x/y, including type_text.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "action": {
+                  "enum": [
+                    "click",
+                    "scroll",
+                    "type_text",
+                    "press_key",
+                    "hotkey",
+                    "set_value"
+                  ],
+                  "type": "string"
+                },
+                "parameters": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "description": "At most ONE x/y step in the entire batch. Inherit batch target or provide target/pid+window_id. Choose a current token or exact name, never both. Keep element_token beside target.",
+                  "properties": {
+                    "amount": {
+                      "maximum": 50,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "button": {
+                      "description": "Mouse button: left by default. Native Wayland supports left only; right/middle fail.",
+                      "enum": [
+                        "left",
+                        "right",
+                        "middle"
+                      ],
+                      "type": "string"
+                    },
+                    "by": {
+                      "enum": [
+                        "line",
+                        "page"
+                      ],
+                      "type": "string"
+                    },
+                    "count": {
+                      "description": "Element clicks support 1 or an unmodified left double-click. Pixels support 1 to 3.",
+                      "minimum": 1,
+                      "maximum": 3,
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "enum": [
+                        "up",
+                        "down",
+                        "left",
+                        "right"
+                      ],
+                      "type": "string"
+                    },
+                    "element_token": {
+                      "description": "Current semantic element handle from the matching window snapshot. Put it directly in parameters, with pid/window_id or an exact window target.",
+                      "type": "string",
+                      "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+                    },
+                    "key": {
+                      "description": "Canonical lowercase CUA key, e.g. tab, escape, space, up/down, home/end. Use return to commit, never enter.",
+                      "type": "string"
+                    },
+                    "keys": {
+                      "description": "Canonical lowercase CUA names for modifier(s) plus one non-modifier key, e.g. [\"ctrl\",\"c\"]. Use `return` rather than `enter`.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "type",
+                        "paste"
+                      ],
+                      "description": "type (default) uses driver typing; paste writes clipboard text and pastes once into the target. Paste replaces the current clipboard contents."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "insert",
+                        "replace"
+                      ],
+                      "default": "insert",
+                      "description": "insert types at the caret. replace selects all in the established field before typing; x/y or a current element handle focuses it once. Without a field selector, uses the already focused field."
+                    },
+                    "modifier": {
+                      "description": "Modifier keys held during the action: cmd, shift, option/alt, ctrl.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "modifiers": {
+                      "description": "For press_key. Use modifier for click.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "pid": {
+                      "type": "integer"
+                    },
+                    "scope": {
+                      "default": "window",
+                      "enum": [
+                        "window",
+                        "desktop"
+                      ],
+                      "type": "string"
+                    },
+                    "settle_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2000,
+                      "description": "Optional delay after this step. An expect on this step or wait_for on the next step waits for that condition instead."
+                    },
+                    "target": {
+                      "additionalProperties": false,
+                      "description": "Exact observed window {kind:\"window\",pid,window_id} or desktop {kind:\"desktop\",display_id}. Keep element_token beside target.",
+                      "properties": {
+                        "display_id": {
+                          "type": "string"
+                        },
+                        "kind": {
+                          "enum": [
+                            "window",
+                            "desktop"
+                          ],
+                          "type": "string"
+                        },
+                        "pid": {
+                          "minimum": 1,
+                          "type": "integer"
+                        },
+                        "window_id": {
+                          "minimum": 1,
+                          "type": "integer"
+                        }
+                      },
+                      "type": "object"
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "window_id": {
+                      "type": "integer"
+                    },
+                    "x": {
+                      "type": "number",
+                      "description": "Only ONE step in the batch may use x/y. Additional clicks require a current element_token or exact name."
+                    },
+                    "y": {
+                      "type": "number"
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "Exact dropdown option or native value for set_value; use type_text for free text."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Exact live element label/value. Fresh lookup before this step; zero, multiple, disabled or truncated matches stop the batch. Do not combine with element_token or pixels."
+                    },
+                    "automation_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Exact observed native ID. Resolve in the same window, optionally with name and role. Omit tokens and pixels."
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Optional exact native role with name or automation_id."
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "For click: observed native action; default press, open for an element advertising open."
+                    },
+                    "delay_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 200,
+                      "description": "Typing pace in milliseconds per character for type_text with method=type. Omit or use 0 for batched typing; use a positive value only when the app drops rapid input or needs paced updates. Ignored for method=paste."
+                    },
+                    "literal": {
+                      "type": "boolean",
+                      "description": "For type_text with method=type, preserve trailing closing tags exactly as supplied. Use for literal markup or source code. Clipboard paste already preserves the full text."
+                    }
+                  }
+                },
+                "wait_for_window": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Exact title of a newly opened dialog in the same process. Use only on the final set_value step of a two-step sequence, with exact field name and role. No existing dialog, pixels, or target override."
+                },
+                "wait_for": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Expected interface text before input. Bounded native wait; unmet condition stops without sending this step."
+                },
+                "expect": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Expected interface text after input. Bounded native check; failure stops and returns current state. Never replay solely because a check failed."
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 8,
+            "minItems": 1,
+            "type": "array"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Use kind=window with pid and window_id or kind=desktop with display_id. A step override must supply its complete target.",
+            "properties": {
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          }
+        },
+        "required": [
+          "steps"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "press_buttons": {
+      "description": "Press uniquely labeled buttons in order. Batch predictable clicks. Checks each live and returns the final view.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1 },
+          "window_id": { "type": "integer", "minimum": 1 },
+          "finish_if_number": { "type": "number", "description": "Expected numeric_display if the verified number alone fully answers the request." },
+          "finish_if_saved": { "type": "boolean", "description": "Only for authorized final Save after prepare_save when the verified path alone suffices." },
+          "buttons": {
+            "description": "Exact visible labels, including repeats. Stop before a dialog or decision.",
+            "type": "array",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "maxItems": 16
+          }
+        },
+        "required": ["pid", "window_id", "buttons"]
+      },
+      "output_schema": { "type": "object", "additionalProperties": true }
+    },
+    "prepare_save": {
+      "description": "Set filename and folder on the observed macOS Save or Export sheet without submitting. Verify both before authorized Save via press_buttons.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pid": { "type": "integer", "minimum": 1 },
+          "window_id": { "type": "integer", "minimum": 1 },
+          "filename": { "type": "string", "minLength": 1 },
+          "directory": { "type": "string", "minLength": 1, "description": "Existing folder, absolute or starting with ~/." }
+        },
+        "required": ["pid", "window_id", "filename", "directory"]
+      },
+      "output_schema": { "type": "object", "additionalProperties": true }
+    },
+    "act": {
+      "description": "Batch up to 16 predictable inputs. For a stable grid or canvas use points on one full window screenshot (observe with live=false, include_screenshot=true). Group related points together. Use steps for controls or keys. For a screenshot click use focus={x,y}, optionally followed by steps=[{text:\"…\"}]. Standalone non-live clicks can use count=2 or button=\"right\".",
+      "progressive_guidance": "Use press_buttons for labeled buttons. On GNOME Wayland prefer exact named controls and set follow_new_window=true when opening a dialog. Check unverified input in the resulting window before continuing. On macOS prefer invoke_menu for navigation and prepare_save for Save sheets. Batch typing with known shortcuts. Names and checks refresh tokens. Use wait_for or expect for text and wait_for_title after navigation. For new dialogs, left-click a semantic control or use a key, then set_value with the same wait_for_window and each field’s name, role and value. Stop before submission.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "capture_after": {
+            "description": "Return the final observation (default true).",
+            "type": "boolean"
+          },
+          "follow_new_window": {
+            "description": "Wait for a new same-process window or verified GNOME file chooser after a click or key. Requires capture without expect or wait_for_window. Default for visible macOS hotkeys and single clicks or buttons.",
+            "type": "boolean"
+          },
+          "finish_if_verified": {
+            "type": "boolean",
+            "description": "Only for final row selection or dialog fill needing just a short English confirmation. Never for submission or uncertainty."
+          },
+          "points": {
+            "description": "Use alone with a window target. One drag or a batch of two or more inputs. Each item is [x,y] to click, [x,y,2] to double-click or [x1,y1,x2,y2] to drag in screenshot pixels. Only group predictable inputs on a fixed layout. Stop before navigation, scrolling, menus, dialogs or consequential actions.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 16,
+            "items": {
+              "type": "array",
+              "minItems": 2,
+              "maxItems": 4,
+              "items": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "select": {
+            "description": "Select without opening. Use alone with target and unique full names of visible rows in one macOS list.",
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 8,
+            "items": { "type": "string", "minLength": 1 }
+          },
+          "buttons": {
+            "description": "Exact unique button names in click order, including repeats. Use alone without steps or focus.",
+            "items": { "type": "string", "minLength": 1 },
+            "minItems": 1,
+            "maxItems": 16,
+            "type": "array"
+          },
+          "open_path": {
+            "type": "string",
+            "minLength": 1,
+            "description": "For a macOS Open panel or parent, use with target alone and an absolute or ~/ path. Check selection before confirming Open separately."
+          },
+          "file_panel": {
+            "description": "Supply filename and directory (absolute or starting with ~/) on an observed visible macOS Save sheet with the filename focused. Stops before Save. Omit buttons, steps, focus and follow_new_window.",
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "filename": { "type": "string", "minLength": 1 },
+              "directory": { "type": "string", "minLength": 1 }
+            }
+          },
+          "steps": {
+            "description": "Use ctrl for standard Windows/Linux shortcuts and cmd on macOS. One keyboard field per step: {\"keys\":[\"shift\",\"tab\"]}, {\"text\":\"Draft\"} or {\"key\":\"tab\"}. Otherwise nest arguments, e.g. {\"action\":\"set_value\",\"parameters\":{\"name\":\"Color\",\"value\":\"Blue\"}}.",
+            "items": {
+              "additionalProperties": false,
+              "properties": {
+                "key": { "type": "string", "minLength": 1, "description": "One key, e.g. return." },
+                "keys": { "type": "array", "minItems": 2, "items": { "type": "string", "minLength": 1 }, "description": "Modifiers and a key pressed together." },
+                "text": { "type": "string", "minLength": 1, "description": "Type directly at the current focus." },
+                "action": {
+                  "enum": [
+                    "click",
+                    "scroll",
+                    "type_text",
+                    "press_key",
+                    "hotkey",
+                    "set_value"
+                  ],
+                  "type": "string"
+                },
+                "parameters": {
+                  "additionalProperties": false,
+                  "type": "object",
+                  "description": "Required with action. Inherits target. No x/y. Put settle_ms here.",
+                  "properties": {
+                    "amount": {
+                      "maximum": 50,
+                      "minimum": 1,
+                      "type": "integer"
+                    },
+                    "button": {
+                      "description": "Default left. Native Wayland supports left only.",
+                      "enum": [
+                        "left",
+                        "right",
+                        "middle"
+                      ],
+                      "type": "string"
+                    },
+                    "by": {
+                      "enum": [
+                        "line",
+                        "page"
+                      ],
+                      "type": "string"
+                    },
+                    "count": {
+                      "description": "Single or unmodified left double-click for elements.",
+                      "minimum": 1,
+                      "maximum": 3,
+                      "type": "integer"
+                    },
+                    "direction": {
+                      "enum": [
+                        "up",
+                        "down",
+                        "left",
+                        "right"
+                      ],
+                      "type": "string"
+                    },
+                    "element_token": {
+                      "description": "Handle from the latest matching window snapshot. On macOS use right-click only when show_menu is listed.",
+                      "type": "string",
+                      "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+                    },
+                    "row": {
+                      "description": "Only with live_view. Number in brackets from that view, instead of name or element_token.",
+                      "type": "integer",
+                      "minimum": 0
+                    },
+                    "key": {
+                      "description": "Lowercase CUA key. Use return to commit.",
+                      "type": "string"
+                    },
+                    "keys": {
+                      "description": "Lowercase modifiers and key. Enter is return.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "minItems": 2,
+                      "type": "array"
+                    },
+                    "method": {
+                      "type": "string",
+                      "enum": [
+                        "type",
+                        "paste"
+                      ],
+                      "description": "Omit for direct typing. Paste only when necessary and authorized to overwrite the clipboard."
+                    },
+                    "mode": {
+                      "type": "string",
+                      "enum": [
+                        "insert",
+                        "replace"
+                      ],
+                      "default": "insert",
+                      "description": "Insert at caret or replace the whole field."
+                    },
+                    "modifier": {
+                      "description": "Click modifiers: cmd, shift, option/alt, ctrl.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "modifiers": {
+                      "description": "For press_key. Use modifier for click.",
+                      "items": {
+                        "type": "string"
+                      },
+                      "type": "array"
+                    },
+                    "settle_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 2000,
+                      "description": "Delay after input unless expect or the next wait_for handles it."
+                    },
+                    "text": {
+                      "type": "string"
+                    },
+                    "value": {
+                      "type": "string",
+                      "description": "Exact set_value option or value. Use type_text for free text."
+                    },
+                    "name": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Exact live label or value. Must be unique and enabled. Omit element_token."
+                    },
+                    "automation_id": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Exact native ID in this window. May include name and role. Omit tokens and pixels."
+                    },
+                    "role": {
+                      "type": "string",
+                      "minLength": 1,
+                      "description": "Exact role with name or automation_id."
+                    },
+                    "action": {
+                      "type": "string",
+                      "description": "Click defaults to press. Skip disabled controls. Use the exact listed custom_actions name for an intended operation, or open only when advertised."
+                    },
+                    "delay_ms": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 200,
+                      "description": "Per-character delay for dropped keystrokes. Ignored for paste."
+                    },
+                    "literal": {
+                      "type": "boolean",
+                      "description": "Preserve closing tags. Paste is always literal."
+                    }
+                  }
+                },
+                "wait_for_folder_sheet": {
+                  "type": "boolean",
+                  "description": "macOS after Cmd+Shift+G: send an absolute or ~/ directory and final Return to the new folder sheet. No Save."
+                },
+                "wait_for_title": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Require this exact title on the same front window after navigation. Use keys or live names, never old tokens or pixels."
+                },
+                "wait_for_window": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 256,
+                  "description": "Exact title of one new same-process dialog opened by click or key. Repeat for each set_value with exact name and role. No submit, pixels or target override."
+                },
+                "wait_for": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Require this interface text before input. Stop if absent."
+                },
+                "expect": {
+                  "type": "string",
+                  "minLength": 1,
+                  "description": "Require this text after input. On failure stop and return state. Never replay just to check."
+                }
+              },
+              "type": "object"
+            },
+            "maxItems": 16,
+            "minItems": 0,
+            "type": "array"
+          },
+          "target": {
+            "additionalProperties": false,
+            "description": "Copy capture_target in full, including live_view if present.",
+            "properties": {
+              "live_view": {
+                "type": "string",
+                "description": "Only copy from a live capture_target. Use exact name or row."
+              },
+              "display_id": {
+                "type": "string"
+              },
+              "kind": {
+                "enum": [
+                  "window",
+                  "desktop"
+                ],
+                "type": "string"
+              },
+              "pid": {
+                "minimum": 1,
+                "type": "integer"
+              },
+              "window_id": {
+                "minimum": 1,
+                "type": "integer"
+              }
+            },
+            "type": "object"
+          },
+          "focus": {
+            "type": "object",
+            "description": "One click in the latest matching screenshot. Omit for semantic inputs.",
+            "properties": {
+              "button": {
+                "type": "string",
+                "enum": ["left", "right"],
+                "description": "Default left. Right requires a non-live screenshot without steps, expect or count. Inspect the menu next."
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 2,
+                "description": "Defaults to 1. Use 2 only without steps or live_view."
+              },
+              "x": {
+                "type": "number"
+              },
+              "y": {
+                "type": "number"
+              },
+              "expect": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Literal accessibility text required in this window after clicking. On failure stop and return state without retrying."
+              },
+              "settle_ms": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 2000,
+                "description": "Wait before checks, capture or next input only for delayed visual changes without accessibility text."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "target"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "additionalProperties": true,
+        "type": "object"
+      }
+    },
+    "set_value": {
+      "description": "Choose a dropdown option or set a native editable value from a current element token.",
+      "progressive_guidance": "Use for dropdown options, sliders and native editable values; use type_text for free text. Confirm the field and verify its resulting value and dependent state. For sequences, set_value is included in perform_actions. Preserve Finder file_name_needs_rename diagnostics; use an authorized rename flow and verify the filename.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "element_token": {
+            "description": "Element handle from the latest get_window_state for the same target.",
+            "type": "string",
+            "pattern": "^s[0-9a-f]{8}:[0-9]+$"
+          },
+          "pid": {
+            "type": "integer"
+          },
+          "value": {
+            "type": "string"
+          },
+          "window_id": {
+            "description": "Exact window ID from the same observation as the element token.",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "pid",
+          "window_id",
+          "value",
+          "element_token"
+        ],
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": false,
+            "properties": {
+              "delivery": {
+                "description": "Driver report on how the input was dispatched, when available.",
+                "additionalProperties": false,
+                "properties": {
+                  "delivered_count": {
+                    "description": "Number of input units delivered, when the driver can count them.",
+                    "format": "uint32",
+                    "minimum": 0,
+                    "type": [
+                      "integer",
+                      "null"
+                    ]
+                  },
+                  "mode": {
+                    "description": "Input delivery mode actually used by the driver.",
+                    "enum": [
+                      "background",
+                      "foreground",
+                      "not_applicable",
+                      "unknown"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "mode"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "effect": {
+                "description": "Driver assessment of the resulting interface state based on available evidence.",
+                "enum": [
+                  "confirmed",
+                  "partial",
+                  "unverifiable",
+                  "suspected_noop",
+                  "refused"
+                ],
+                "type": "string"
+              },
+              "escalation": {
+                "description": "Alternative route suggested when the current route is unavailable or its effect is uncertain.",
+                "additionalProperties": false,
+                "properties": {
+                  "reason": {
+                    "description": "Reason the driver suggested a different route.",
+                    "enum": [
+                      "route_unavailable",
+                      "delivery_failed",
+                      "effect_unconfirmed",
+                      "suspected_noop",
+                      "permission_required"
+                    ],
+                    "type": "string"
+                  },
+                  "target": {
+                    "description": "Type of interaction route the driver suggests trying next.",
+                    "enum": [
+                      "pixel",
+                      "foreground",
+                      "page",
+                      "session"
+                    ],
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "target",
+                  "reason"
+                ],
+                "type": [
+                  "object",
+                  "null"
+                ]
+              },
+              "evidence": {
+                "description": "Observations used to assess the effect of the action, when available.",
+                "items": {
+                  "additionalProperties": false,
+                  "properties": {
+                    "kind": {
+                      "description": "Kind of observation, such as reading back a value or detecting a window change.",
+                      "enum": [
+                        "value_readback",
+                        "window_change"
+                      ],
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "kind"
+                  ],
+                  "type": "object"
+                },
+                "type": [
+                  "array",
+                  "null"
+                ]
+              },
+              "route": {
+                "description": "Mechanism the driver selected to perform the action.",
+                "enum": [
+                  "accessibility",
+                  "synthetic_events",
+                  "global_input",
+                  "system_api",
+                  "dom",
+                  "trusted_input"
+                ],
+                "type": "string"
+              }
+            },
+            "required": [
+              "effect",
+              "route"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "copy_text": {
+      "description": "Invoke an observed Copy action or selection shortcut and check the clipboard for exact source text. Prefer this over separate input and clipboard_read calls.",
+      "progressive_guidance": "Open and inspect a source context menu first if needed. Use an observed Copy/Copy link control or selection shortcut, preferably a current semantic handle or exact menu path. Pixel input targets the Copy row's center in the latest matching screenshot; pass crop pixels directly without conversion. This combines input and clipboard verification: unchanged text is unverified, and changed text still needs comparison with the intended source. Never invoke an unrelated action through copy_text.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "additionalProperties": false,
+        "properties": {
+          "pid": {
+            "type": "integer",
+            "description": "Process owning the source text."
+          },
+          "window_id": {
+            "type": "integer",
+            "description": "Window owning the source text, even when its Copy menu needs a desktop-targeted click."
+          },
+          "action": {
+            "type": "string",
+            "enum": [
+              "click",
+              "hotkey",
+              "invoke_menu"
+            ]
+          },
+          "parameters": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "The observed Copy action's normal parameters, including its explicit target and fresh semantic handle or image coordinates. A popup may require a desktop target distinct from the source window."
+          }
+        },
+        "required": [
+          "pid",
+          "window_id",
+          "action",
+          "parameters"
+        ]
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "clipboard_read": {
+      "description": "Read the current desktop clipboard; this does not prove a preceding Copy action succeeded.",
+      "progressive_guidance": "Prefer copy_text for extracting exact source text. If inspecting the clipboard separately, use include_text=true; reading successfully does not prove a Copy succeeded because the contents may be stale.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "include_text": {
+            "default": false,
+            "description": "Return plain-text clipboard content in addition to the available types.\nClipboard content is privacy-sensitive and is never retained in telemetry.",
+            "type": "boolean"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "content_redacted_from_telemetry": {
+                "description": "Whether clipboard contents are omitted from driver telemetry.",
+                "type": "boolean"
+              },
+              "privacy_sensitive": {
+                "description": "Whether the result is marked as containing or referring to private clipboard data.",
+                "type": "boolean"
+              },
+              "supported": {
+                "description": "Whether the current platform supports this clipboard operation.",
+                "type": "boolean"
+              },
+              "text": {
+                "description": "Plain text from the clipboard when requested and available.",
+                "anyOf": [
+                  {
+                    "type": "string"
+                  },
+                  {
+                    "type": "null"
+                  }
+                ]
+              },
+              "types": {
+                "description": "Clipboard data formats reported after the operation.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              }
+            },
+            "required": [
+              "supported",
+              "types",
+              "text",
+              "privacy_sensitive",
+              "content_redacted_from_telemetry"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "clipboard_write": {
+      "description": "Write text, an image, or a file to the desktop clipboard.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "file_path": {
+            "description": "Absolute path to a local file to place on the clipboard as a file URL.",
+            "type": "string"
+          },
+          "image_path": {
+            "description": "Absolute path to a local image to place on the clipboard.",
+            "type": "string"
+          },
+          "text": {
+            "description": "Plain text to place on the clipboard.",
+            "type": "string"
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "anyOf": [
+          {
+            "additionalProperties": true,
+            "properties": {
+              "content_redacted_from_telemetry": {
+                "description": "Whether clipboard contents are omitted from driver telemetry.",
+                "type": "boolean"
+              },
+              "privacy_sensitive": {
+                "description": "Whether the result is marked as containing or referring to private clipboard data.",
+                "type": "boolean"
+              },
+              "supported": {
+                "description": "Whether the current platform supports this clipboard operation.",
+                "type": "boolean"
+              },
+              "types": {
+                "description": "Clipboard data formats reported after the operation.",
+                "items": {
+                  "type": "string"
+                },
+                "type": "array"
+              },
+              "written_type": {
+                "description": "Clipboard data format written by the operation.",
+                "type": "string"
+              }
+            },
+            "required": [
+              "supported",
+              "written_type",
+              "types",
+              "privacy_sensitive",
+              "content_redacted_from_telemetry"
+            ],
+            "type": "object"
+          },
+          {
+            "additionalProperties": true,
+            "anyOf": [
+              {
+                "required": [
+                  "refusal"
+                ]
+              },
+              {
+                "required": [
+                  "status"
+                ]
+              },
+              {
+                "required": [
+                  "code"
+                ]
+              }
+            ],
+            "type": "object"
+          }
+        ],
+        "type": "object"
+      }
+    },
+    "start_recording": {
+      "description": "Start a host-managed computer-use recording for the current conversation.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {
+          "record_video": {
+            "description": "Capture the main display to <output_dir>/recording.mp4. Default: false. Set to true to also capture the main display to recording.mp4 (otherwise only the per-turn screenshots + JSON are recorded). On macOS this uses native ScreenCaptureKit (no extra TCC prompt, macOS 15.0+); on Windows + Linux it requires ffmpeg on PATH.",
+            "type": "boolean"
+          },
+          "include_accessibility_tree": {
+            "description": "Default true. Set false to skip before/after accessibility walks while retaining screenshots and action evidence.",
+            "type": "boolean",
+            "default": true
+          },
+          "state_timeout_ms": {
+            "description": "Time budget for each before/after accessibility walk while recording. Partial trees and timeout diagnostics are retained in the evidence.",
+            "type": "integer",
+            "minimum": 100,
+            "maximum": 120000,
+            "default": 1000
+          }
+        },
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    },
+    "stop_recording": {
+      "description": "Stop and finalize the active computer-use recording.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "additionalProperties": false,
+        "properties": {},
+        "type": "object"
+      },
+      "output_schema": {
+        "type": "object",
+        "additionalProperties": true
+      }
+    }
+  },
+  "binaries": {
+    "macosx-arm64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-darwin-arm64-cli.tar.gz",
+      "executable": "cua-driver-rs-0.88.1-darwin-arm64-cli/CuaDriver.app/Contents/MacOS/cua-driver",
+      "sha256": "21c6e9e0730030978f2c3de44e6cbbd69aa519f10054bb696151200c35ec3fc5"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-darwin-x86_64-cli.tar.gz",
+      "executable": "cua-driver-rs-0.88.1-darwin-x86_64-cli/CuaDriver.app/Contents/MacOS/cua-driver",
+      "sha256": "d619cb482b970733da101e935330796be016a1c366e8d56121f087c61e12f581"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-linux-arm64-cli.tar.gz",
+      "executable": "cua-driver",
+      "sha256": "d0d0b1f24fef21ad24391e211119346ea8c6f586fcd7366d804b49562c668e12"
+    },
+    "linux-x86_64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-linux-x86_64-cli.tar.gz",
+      "executable": "cua-driver",
+      "sha256": "177d8d1748a64c25b7a0fc966adb7cd82d6c5b3007fc20fd36c2b8e94c87b3a5"
+    },
+    "win-amd64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-windows-x86_64-cli.zip",
+      "executable": "cua-driver-rs-0.88.1-windows-x86_64-cli/cua-driver.exe",
+      "sha256": "b9750365e432ca915b6a9af08816e8b1c4664848bdd8a685950de069562151da"
+    },
+    "win-arm64": {
+      "url": "https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.88.1/cua-driver-rs-0.88.1-windows-arm64-cli.zip",
+      "executable": "cua-driver-rs-0.88.1-windows-arm64-cli/cua-driver.exe",
+      "sha256": "2a82454c29262338e1a975222805a3a6e204e0e31a0f98a047376a13161d9929"
+    }
+  },
+  "resources": {
+    "gnome_wayland_v14": [
+      "https://raw.githubusercontent.com/trycua/cua/4a4994c3d4baecb1198cfc904cbd596214385d35/libs/cua-driver/wayland-helper/winrects@cua/metadata.json",
+      "https://raw.githubusercontent.com/trycua/cua/4a4994c3d4baecb1198cfc904cbd596214385d35/libs/cua-driver/wayland-helper/winrects@cua/extension.js"
+    ]
+  },
+  "concurrency": "serial"
+}

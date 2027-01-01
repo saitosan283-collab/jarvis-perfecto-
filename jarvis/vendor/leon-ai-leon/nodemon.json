@@ -1,0 +1,12 @@
+{
+  "verbose": true,
+  "watch": ["server/src"],
+  "ext": "ts,js,json",
+  "ignore": [
+    ".git",
+    "node_modules",
+    "server/src/tmp",
+    "server/dist"
+  ],
+  "exec": "pnpm exec tsrs --fast --noEmit -p tsconfig.json && node scripts/run-with-managed-node.js --import @oxc-node/core/register server/src/index.ts"
+}

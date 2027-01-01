@@ -1,0 +1,61 @@
+# Project
+
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.so
+*.egg-info/
+*.egg
+dist/
+build/
+
+# Virtual environment
+.env
+.venv/
+venv/
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo
+.DS_Store
+
+# Data
+data/faiss_index/
+*.db
+*.sqlite
+
+# Testing
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Logs
+logs/
+*.log
+
+# uv
+uv.lock
+
+# Reference code (read-only)
+reference files/
+ui/
+
+
+# Personal notes & internal docs (not for public)
+notes/
+notes.md
+CLAUDE.md
+workspace.ipynb
+config/config.yaml
+!config/config.example.yaml
+gbot-philosophy.md
+
+# Benchmark / eval output (regenerated each run; CI artifacts only)
+tests/memory_benchmark/last_run.json
+tests/llm_eval/last_run_*.json
+gbot_eval/output/runs/
+gbot_eval/output/pricing_overrides.json
+gbot_eval/output/baseline.json

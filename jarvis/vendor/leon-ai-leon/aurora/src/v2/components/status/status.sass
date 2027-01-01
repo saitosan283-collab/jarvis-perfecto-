@@ -1,0 +1,88 @@
+.status
+  display: inline-flex
+  align-items: center
+  justify-content: center
+  flex: 0 0 auto
+  gap: 6px
+  box-sizing: border-box
+  min-width: 56px
+  padding: var(--space-xs) var(--space-sm)
+  border-radius: var(--border-radius-pill)
+  background-color: var(--color-accent-soft)
+  color: var(--color-accent)
+  font-size: var(--font-size-xs)
+  font-weight: var(--font-weight-regular)
+  line-height: var(--line-height-xs)
+  white-space: nowrap
+  transition: opacity var(--transition-duration-sidebar) var(--transition-timing-sidebar)
+
+  &:has(> .status-dot)
+    justify-content: flex-start
+    min-width: 0
+
+  .status-dot
+    display: inline-block
+    flex: 0 0 4px
+    width: 4px
+    height: 4px
+    border-radius: var(--border-radius-pill)
+    background-color: currentColor
+
+  &.status-sm
+    min-width: 0
+    gap: var(--space-xs)
+    padding: 0 var(--space-xs)
+
+    .status-dot
+      flex-basis: 3px
+      width: 3px
+      height: 3px
+
+  &.status-secondary
+    background-color: var(--color-surface)
+    color: var(--color-text-secondary)
+
+  &.status-success
+    background-color: var(--color-status-success-soft)
+    color: var(--color-status-success)
+
+  &.status-error
+    background-color: var(--color-status-error-soft)
+    color: var(--color-status-error)
+
+  &.status-warning
+    background-color: var(--color-status-warning-soft)
+    color: var(--color-status-warning)
+
+.status.aurora-chip
+  flex: 0 1 auto
+  min-width: 0
+  min-height: 24px
+  max-width: 100%
+  border: 0
+  cursor: pointer
+  transition: background-color var(--transition-duration-main) var(--transition-timing-main), color var(--transition-duration-main) var(--transition-timing-main)
+
+  &:hover
+    background-color: var(--color-surface-hover)
+    color: var(--color-text)
+
+  &:active
+    background-color: var(--color-surface-active)
+    box-shadow: var(--shadow-control-pressed)
+
+  &:focus-visible
+    outline: 2px solid var(--color-accent)
+    outline-offset: 2px
+
+  @media (prefers-reduced-motion: reduce)
+    transition: none
+
+.aurora-chip-label
+  overflow: hidden
+  text-overflow: ellipsis
+
+.aurora-chip-icon
+  display: inline-flex
+  flex: 0 0 auto
+  font-size: var(--font-size-sm)

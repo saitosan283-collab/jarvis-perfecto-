@@ -1,0 +1,9 @@
+{
+  "name": "@leon-ai/hyperframes-tool",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "gsap": "3.15.1",
+    "hyperframes": "0.10.15"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "$schema": "../../schemas/toolkit-schemas/toolkit.json",
+  "name": "Computer Use",
+  "description": "Native apps/OS dialogs; browser_use for webpages. Start interactive work in a named app with cua.open_app. Use cua.observe for passive inspection and cua.act for input.",
+  "progressive_guidance": "Use browser_use for page content, forms, transfers and JavaScript dialogs. Use CUA for apps, browser chrome and OS dialogs, then return to the page. Only the owner can grant access or sign in. Never bypass permissions, switch browsers for access or request credentials in chat.\nUse the requested app and relevant existing window. Signed-in apps need no connector. Otherwise check cua.list_apps preferred_apps, then ACTIVITY.md and LOCAL_INVENTORY.md if needed. Source links don't choose the destination. Keep the chosen app even if another backend offers more features.\nWhen delegating coding, use the owner's chosen agent and interface. Confirm the exact idle terminal tab or pane for a TUI. Never interrupt work. Pass the original scope, observed issues, confirmed repository and any analysis-only limits. Check completion before waiting again and summarize the result.\nTeaching, explanation, translation, summaries and inspection are read-only unless edits are requested. Inspect supplied images first. Never edit to investigate.\nStart named changes with open_app, observe the current window for reads. Check app and window, reuse returned frames, refresh changed targets and verify the outcome. Load additional controls only as needed.",
+  "icon_name": "computer-line",
+  "context_files": [
+    "LEON.md",
+    "ARCHITECTURE.md",
+    "HOST_SYSTEM.md",
+    "ACTIVITY.md",
+    "LOCAL_INVENTORY.md"
+  ],
+  "tools": [
+    "cua"
+  ]
+}

@@ -1,0 +1,31 @@
+# Logs
+logs
+*.log
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
+lerna-debug.log*
+
+node_modules
+dist
+dist-ssr
+*.local
+
+# Pulled Living Avatar package — the PROPRIETARY engine (host page + host SDK) and
+# demo characters, NOT committed/redistributed by MIRA; pulled by the user via
+# `npm run vendor:living-avatar` from the pinned, signed public release under that
+# package's own license. (MIRA's own head is CC-BY-4.0 and IS committed, at
+# assets/living-avatar/mira-character/.)
+public/living-avatar/
+
+# Editor directories and files
+.vscode/*
+!.vscode/extensions.json
+.idea
+.DS_Store
+*.suo
+*.ntvs*
+*.njsproj
+*.sln
+*.sw?

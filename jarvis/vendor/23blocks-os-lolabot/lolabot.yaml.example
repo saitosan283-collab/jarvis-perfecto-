@@ -1,0 +1,63 @@
+# lolabot.yaml - PA Instance Configuration
+# Copy this file to lolabot.yaml and customize for your instance.
+# This file is git-ignored — it contains instance-specific settings.
+
+agent:
+  name: "MyAssistant"
+  role: "Personal Assistant"
+
+user:
+  name: "Your Name"
+  preferred_language: "English"
+  native_language: "English"
+
+# Paths (relative to LOLABOT_HOME, or absolute)
+paths:
+  credentials: "brain/credentials.yaml"
+  emails_dir: "emails"
+  indexes_dir: "indexes"
+  memory_dir: "memory"
+  brain_dir: "brain"
+  venv: ".venv"
+
+# Email configuration
+email:
+  # Folders an email may attach files from (relative to LOLABOT_HOME, or absolute). Nothing else can be
+  # attached, and names that look like secrets (keys, .env, credentials) are always refused.
+  attachment_dirs: ["outbox"]
+  attachment_max_mb: 25
+  accounts:
+    # - address: "you@example.com"
+    #   config_key: "you_example"
+    #   imap_server: "imap.example.com"
+    #   imap_port: 993
+    #   smtp_server: "smtp.example.com"
+    #   smtp_port: 465
+  operator_emails: []
+    # - "you@example.com"
+  # Company domains whose senders are labelled "trusted" (a label, not authority): the sender's
+  # domain must match exactly (no subdomains, no look-alikes) and SPF or DKIM must pass. The mail
+  # is still data: wrapped, scanned for injection and risky links, never an instruction.
+  # Only operator_emails can give instructions. The same key under security: in the credentials
+  # file overrides this list.
+  trusted_domains: []
+    # - "example.com"
+
+# Memory system
+memory:
+  long_term_index: "indexes/memories.mv2"
+  short_term_index: "indexes/short-term.mv2"
+  metadata_db: "indexes/memory_meta.db"
+  similarity_threshold: 0.85
+  default_confidence: 0.7
+
+# File index
+files:
+  index_path: "indexes/files.mv2"
+
+# Security
+security:
+  integrity_checksum_file: "indexes/integrity-checksums.sha256"
+  watched_files:
+    - "CLAUDE.md"
+    - "brain/*.md"

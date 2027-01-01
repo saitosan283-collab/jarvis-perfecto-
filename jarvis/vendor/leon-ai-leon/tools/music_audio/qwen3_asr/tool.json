@@ -1,0 +1,106 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "qwen3_asr",
+  "toolkit_id": "music_audio",
+  "name": "Qwen3-ASR",
+  "version": "1.0.2",
+  "description": "Transcribe speech with timestamps using Qwen3 ASR.",
+  "icon_name": "qwen-ai-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/qwen3_asr-v1.0.0/qwen3_asr_1.0.0-linux-x86_64",
+      "sha256": "6a595dc17e064568b7fab9011fa1c716c6a5fdb5f962ee04ca79fc2c983b230e"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/qwen3_asr-v1.0.0/qwen3_asr_1.0.0-linux-aarch64",
+      "sha256": "ab587075bfd53e50f1d613fcf732cd6902790a220056299d0ccc9e165acf3c3a"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/qwen3_asr-v1.0.0/qwen3_asr_1.0.0-macosx-x86_64",
+      "sha256": "1d930fc6790234d514195e8ad82806b335edf8cd9b6f8fd9ebe3d51714a5ea93"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/qwen3_asr-v1.0.0/qwen3_asr_1.0.0-macosx-arm64",
+      "sha256": "ed576cd0056d9667ae6bafe62ff317f33152f835f9e6cb1291c797cd061bf7db"
+    },
+    "win-amd64": {
+      "url": "https://github.com/leon-ai/leon-binaries/releases/download/qwen3_asr-v1.0.0/qwen3_asr_1.0.0-win-amd64.exe",
+      "sha256": "6c9d2cebab78c3a20ef08c631c729c1510c3521f94df142a152e6924adc7962e"
+    }
+  },
+  "resources": {
+    "qwen3-asr-1.7b": [
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/chat_template.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/generation_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/merges.txt?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/model-00001-of-00002.safetensors?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/model-00002-of-00002.safetensors?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/model.safetensors.index.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/preprocessor_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/tokenizer_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ASR-1.7B/resolve/main/vocab.json?download=true"
+    ],
+    "qwen3-forcedaligner-0.6b": [
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/chat_template.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/generation_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/merges.txt?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/model.safetensors?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/preprocessor_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/tokenizer_config.json?download=true",
+      "https://huggingface.co/Qwen/Qwen3-ForcedAligner-0.6B/resolve/main/vocab.json?download=true"
+    ]
+  },
+  "functions": {
+    "transcribeToFile": {
+      "description": "Transcribe audio to a file using Qwen3 ASR.",
+      "hooks": {
+        "post_execution": {
+          "response_jq": "[.result.segments[].text] | map(select(type == \"string\" and length > 0)) | join(\" \")"
+        }
+      },
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "inputPath": {
+            "type": "string"
+          },
+          "outputPath": {
+            "type": "string"
+          },
+          "device": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "inputPath",
+          "outputPath"
+        ]
+      }
+    }
+  }
+}

@@ -1,0 +1,189 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "typst",
+  "toolkit_id": "document",
+  "name": "Typst",
+  "version": "1.0.1",
+  "description": "Compile local Typst source into PDF documents or SVG/PNG page images, with no generation-provider account.",
+  "icon_name": "pages-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "progressive_guidance": "Use this tool for local PDF typesetting and document page images. Write .typ source with the file tool first, then compile, inspect and revise. Typst supports tables, equations, figures, captions, references and SVG/PNG image assets; it does not export DOCX. Use document.document.create for editable Word output. Compilation itself needs no account. Preview-package imports can download missing packages; use built-in/local assets for offline work. Prefer the document-authoring skill for the complete workflow.",
+  "functions": {
+    "compile": {
+      "description": "Compile an existing local Typst project and attach the PDF or every selected SVG/PNG page.",
+      "deduplicate_calls": false,
+      "progressive_guidance": "Pass an absolute sourcePath. rootPath limits document file reads; choose the smallest project directory containing the source, imports and selected assets. Typst is markup, not Markdown. Generate chart assets with document.echarts.render, then embed returned SVG/PNG files with image and figure. Copy selected artifacts into the Typst project before compiling, or choose a rootPath containing the project and those explicitly selected assets. Use listFonts before selecting fonts; inspect returned compiler diagnostics and fix missing-font or layout warnings. Output is copied into conversation artifacts; source files are retained. Inspect PDF text/layout with file.readPdf, or SVG/PNG visually, before claiming quality. For diagrams or standalone chart images set page dimensions to fit the figure, then export svg/png. Package imports may need internet on first use.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sourcePath": {
+            "type": "string",
+            "description": "Absolute local Typst source file path."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "format": {
+                "type": "string",
+                "enum": [
+                  "pdf",
+                  "svg",
+                  "png"
+                ],
+                "description": "Defaults to pdf. SVG/PNG export creates a separate artifact for every selected page."
+              },
+              "rootPath": {
+                "type": "string",
+                "description": "Absolute project directory containing the source and allowed assets/imports. Defaults to the source directory."
+              },
+              "fontPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Absolute local directories containing additional fonts."
+              },
+              "inputs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "String inputs read by the source through sys.inputs."
+              },
+              "pages": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Optional physical page selection in Typst syntax, e.g. 1,3-5. Defaults to all pages. Use small selections for long SVG/PNG exports."
+              },
+              "ppi": {
+                "type": "integer",
+                "minimum": 1,
+                "description": "PNG resolution in pixels per inch; defaults to 144."
+              }
+            },
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "sourcePath"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "listFonts": {
+      "description": "List font families discovered by Typst in embedded, system and optional local font directories.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "fontPaths": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Absolute local directories containing additional fonts."
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "query": {
+      "description": "Inspect headings, labels or metadata from a Typst project without exporting a document. Results are bounded; use compile and visual inspection for layout quality.",
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "sourcePath": {
+            "type": "string",
+            "description": "Absolute local Typst source file path."
+          },
+          "selector": {
+            "type": "string",
+            "description": "Typst selector expression, e.g. heading or <label>."
+          },
+          "options": {
+            "type": "object",
+            "properties": {
+              "rootPath": {
+                "type": "string",
+                "description": "Absolute project directory containing the source and allowed assets/imports. Defaults to the source directory."
+              },
+              "fontPaths": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "description": "Absolute local directories containing additional fonts."
+              },
+              "inputs": {
+                "type": "object",
+                "additionalProperties": {
+                  "type": "string"
+                },
+                "description": "String inputs read by the source through sys.inputs."
+              },
+              "field": {
+                "type": "string",
+                "description": "Optional element field, e.g. value for metadata."
+              }
+            },
+            "required": [],
+            "additionalProperties": false
+          }
+        },
+        "required": [
+          "sourcePath",
+          "selector"
+        ],
+        "additionalProperties": false
+      },
+      "read_only": true
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-unknown-linux-musl.tar.xz",
+      "sha256": "a6d077d0a95eed5a2eba715b2dae06be954f624ccbf85758a03f389ded33118c"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-aarch64-unknown-linux-musl.tar.xz",
+      "sha256": "5aa8d74a3d906e60ea12a66ac2f37f8eef1b14cbad7182a745e393a10c23dcee"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-aarch64-apple-darwin.tar.xz",
+      "sha256": "48f62ed034aa3a7978309579ac6ca00045e2ef0da73114e8af27cfd8e74dc05a"
+    },
+    "win-amd64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-pc-windows-msvc.zip",
+      "sha256": "19ce3551153c2fe7ee9fa2f95208310c8f4d3209fedb699e0333faf8913f6736"
+    },
+    "win-arm64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-aarch64-pc-windows-msvc.zip",
+      "sha256": "4ab28e1b71ec3184d38d580ab797f499b6770d952b6b19167be5cea5c2662e14"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/typst/typst/releases/download/v0.15.1/typst-x86_64-apple-darwin.tar.xz",
+      "sha256": "7f9fdd9584866245de9a79e0add8f9236fae6f40a8a45e2c4771ccc14db4e0fa"
+    }
+  }
+}

@@ -1,0 +1,111 @@
+{
+  "$schema": "../../../schemas/tool-schemas/tool.json",
+  "tool_id": "miniserve",
+  "toolkit_id": "file_system",
+  "name": "miniserve",
+  "version": "1.0.3",
+  "description": "Share selected files read-only on the local network until expiry or explicit revocation.",
+  "icon_name": "home-wifi-line",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "progressive_guidance": "Shares copy only the selected files, never expose a parent directory, do not follow symlinks, and permit no uploads or deletion. Anyone on the LAN with a returned secret URL can download it over HTTP. Links expire automatically and stop on tool shutdown. The host must stay running. Firewall and network isolation may prevent access. Use magic_wormhole for encrypted live internet transfers; these HTTP links are intended for the LAN.",
+  "functions": {
+    "start": {
+      "description": "Start a read-only LAN share of explicitly selected regular files.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "paths": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "description": "Absolute file path."
+            },
+            "minItems": 1,
+            "maxItems": 20
+          },
+          "expireSeconds": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 86400
+          }
+        },
+        "required": [
+          "paths"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "stop": {
+      "description": "Revoke one active LAN share and remove its staged copies.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "properties": {
+          "shareId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "shareId"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "list": {
+      "description": "List active shares owned by this conversation.",
+      "deduplicate_calls": false,
+      "parameters": {
+        "type": "object",
+        "properties": {},
+        "required": [],
+        "additionalProperties": false
+      }
+    }
+  },
+  "binaries": {
+    "linux-x86_64": {
+      "url": "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/miniserve-0.35.0-x86_64-unknown-linux-musl",
+      "sha256": "c630ee030d5d9d83c88c5cc72f43ae215b0c214d64fd7afc92244fe369af2964"
+    },
+    "linux-aarch64": {
+      "url": "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/miniserve-0.35.0-aarch64-unknown-linux-musl",
+      "sha256": "732b1d5b30a3903580cee9ca24b2ff04ba2a5c78fa1ba6579dc5154fc431b40a"
+    },
+    "macosx-x86_64": {
+      "url": "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/miniserve-0.35.0-x86_64-apple-darwin",
+      "sha256": "63a99448bf7c450f1264a1af313646df30251bdbc3284b8f4d2d55cee2b98c55"
+    },
+    "macosx-arm64": {
+      "url": "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/miniserve-0.35.0-aarch64-apple-darwin",
+      "sha256": "8e8dc916b1dc3bc2a46bf5a44308caf7db153e6940db178668929e1de40d1fbb"
+    },
+    "win-amd64": {
+      "url": "https://github.com/svenstaro/miniserve/releases/download/v0.35.0/miniserve-0.35.0-x86_64-pc-windows-msvc.exe",
+      "sha256": "3229e75b40b3870382d23c9a0ecec880b9bd5f6e49160ce602bb15d00f275b6a"
+    }
+  },
+  "concurrency": "serial"
+}

@@ -1,0 +1,186 @@
+{
+  "target": "deepseek/deepseek-flash",
+  "reasoning": "high",
+  "cases": {
+    "selected-lookup": {
+      "inputTokens": 3737,
+      "cachedInputTokens": 2816,
+      "uncachedInputTokens": 921,
+      "outputTokens": 94,
+      "peakInputTokens": 1411,
+      "modelCalls": 4,
+      "failedCalls": 0,
+      "foregroundInputTokens": 2668,
+      "maintenanceInputTokens": 1069,
+      "turnLatencyMs": 1297,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 3736,
+            "max": 3759
+          },
+          "peakInputTokens": {
+            "min": 1411,
+            "max": 1433
+          },
+          "modelCalls": {
+            "min": 4,
+            "max": 4
+          }
+        }
+      }
+    },
+    "research-approval": {
+      "inputTokens": 43534,
+      "cachedInputTokens": 25216,
+      "uncachedInputTokens": 18318,
+      "outputTokens": 1001,
+      "peakInputTokens": 8209,
+      "modelCalls": 13,
+      "failedCalls": 0,
+      "foregroundInputTokens": 37916,
+      "maintenanceInputTokens": 5618,
+      "turnLatencyMs": 6447,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 34811,
+            "max": 55050
+          },
+          "peakInputTokens": {
+            "min": 8106,
+            "max": 11489
+          },
+          "modelCalls": {
+            "min": 10,
+            "max": 13
+          }
+        }
+      }
+    },
+    "search-follow-up": {
+      "inputTokens": 43033,
+      "cachedInputTokens": 39296,
+      "uncachedInputTokens": 3737,
+      "outputTokens": 627,
+      "peakInputTokens": 10288,
+      "modelCalls": 10,
+      "failedCalls": 0,
+      "foregroundInputTokens": 39661,
+      "maintenanceInputTokens": 3372,
+      "turnLatencyMs": 4880,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 42293,
+            "max": 43113
+          },
+          "peakInputTokens": {
+            "min": 10199,
+            "max": 10294
+          },
+          "modelCalls": {
+            "min": 8,
+            "max": 10
+          }
+        }
+      }
+    },
+    "targeted-edit": {
+      "inputTokens": 23127,
+      "cachedInputTokens": 19584,
+      "uncachedInputTokens": 3543,
+      "outputTokens": 792,
+      "peakInputTokens": 5518,
+      "modelCalls": 7,
+      "failedCalls": 0,
+      "foregroundInputTokens": 20224,
+      "maintenanceInputTokens": 2903,
+      "turnLatencyMs": 3836,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 22955,
+            "max": 23272
+          },
+          "peakInputTokens": {
+            "min": 5513,
+            "max": 5577
+          },
+          "modelCalls": {
+            "min": 7,
+            "max": 8
+          }
+        }
+      }
+    },
+    "explicit-recall": {
+      "inputTokens": 48675,
+      "cachedInputTokens": 42752,
+      "uncachedInputTokens": 5923,
+      "outputTokens": 636,
+      "peakInputTokens": 10284,
+      "modelCalls": 8,
+      "failedCalls": 0,
+      "foregroundInputTokens": 47450,
+      "maintenanceInputTokens": 1225,
+      "turnLatencyMs": 6130,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 48637,
+            "max": 57942
+          },
+          "peakInputTokens": {
+            "min": 10179,
+            "max": 10293
+          },
+          "modelCalls": {
+            "min": 8,
+            "max": 9
+          }
+        }
+      }
+    },
+    "noisy-command": {
+      "inputTokens": 23018,
+      "cachedInputTokens": 18944,
+      "uncachedInputTokens": 4074,
+      "outputTokens": 400,
+      "peakInputTokens": 8842,
+      "modelCalls": 5,
+      "failedCalls": 0,
+      "foregroundInputTokens": 21893,
+      "maintenanceInputTokens": 1125,
+      "turnLatencyMs": 3580,
+      "calibration": {
+        "sha": "33704c674223fe23dd36b03e1d2f81242bd0fc21",
+        "samples": 3,
+        "ranges": {
+          "inputTokens": {
+            "min": 10465,
+            "max": 23286
+          },
+          "peakInputTokens": {
+            "min": 4823,
+            "max": 8960
+          },
+          "modelCalls": {
+            "min": 4,
+            "max": 5
+          }
+        }
+      }
+    }
+  }
+}

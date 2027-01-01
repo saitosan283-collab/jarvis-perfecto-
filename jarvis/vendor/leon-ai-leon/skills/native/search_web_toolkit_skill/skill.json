@@ -1,0 +1,57 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Search Web Toolkit",
+  "icon_name": "global-line",
+  "bridge": "nodejs",
+  "version": "1.1.1",
+  "description": "Search public web sources with Keenable or use Grok for X and deep research.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://x.com/grenlouis",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "actions": {
+    "search": {
+      "type": "logic",
+      "description": "Search the web, X/Twitter, or both in real time. Supports deep research, trend analysis and social media monitoring.",
+      "parameters": {
+        "query": {
+          "type": "string",
+          "description": "The search query or topic to research."
+        },
+        "search_type": {
+          "type": "string",
+          "enum": ["web", "x", "both"],
+          "description": "Type of search: 'web' for web search only, 'x' for X/Twitter only, 'both' for combined search."
+        },
+        "max_results": {
+          "type": "number",
+          "description": "Maximum Keenable results to return (1–10, default: 5)."
+        },
+        "deep_research": {
+          "type": "string",
+          "description": "Set to 'true' for deep research."
+        }
+      },
+      "optional_parameters": ["search_type", "max_results", "deep_research"]
+    }
+  }
+}

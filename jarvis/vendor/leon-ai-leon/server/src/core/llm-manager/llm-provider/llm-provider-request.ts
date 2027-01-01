@@ -1,0 +1,316 @@
+import { getProviderPolicy } from '../llm-providers/provider-policy'
+import { CONFIG_STATE } from '@/core/config-states/config-state'
+import { getLLMModelCatalogEntry, getLLMModelDefaultReasoning } from '@/core/llm-manager/llm-model-catalog'
+import { LOCAL_SERVER_PROVIDERS } from '@/core/llm-manager/llm-provider/llm-provider-constants'
+import type {
+  PreparedCompletionParams
+} from '@/core/llm-manager/llm-provider/llm-provider-types'
+import { type ResolvedLLMTarget } from '@/core/llm-manager/llm-routing'
+import {
+  LLMDuties,
+  InferencePurpose,
+  LLMProviders,
+  type LLMReasoningEffort,
+  type CompletionParams
+} from '@/core/llm-manager/types'
+import { LogHelper } from '@/helpers/log-helper'
+
+const LOW_VERBOSITY_DUTIES = new Set<LLMDuties>([
+  LLMDuties.SkillRouter,
+  LLMDuties.ActionCalling,
+  LLMDuties.SlotFilling
+])
+const MEMORY_EXTRACTION_REASONING_EFFORT: LLMReasoningEffort = 'low'
+const SELF_MODEL_REFLECTION_REASONING_EFFORT: LLMReasoningEffort = 'low'
+const INFERENCE_REASONING_EFFORTS: Partial<Record<InferencePurpose, LLMReasoningEffort>> = {
+  [InferencePurpose.Memory]: MEMORY_EXTRACTION_REASONING_EFFORT,
+  [InferencePurpose.SelfModel]: SELF_MODEL_REFLECTION_REASONING_EFFORT,
+  [InferencePurpose.Experience]: MEMORY_EXTRACTION_REASONING_EFFORT
+}
+
+const DEFAULT_MAX_TOKENS = 8_192
+
+const DEFAULT_TEMPERATURE = 0
+
+const DEFAULT_REMOTE_PROVIDER_ERROR_RETRIES = 1
+
+const DEFAULT_MAX_EXECUTION_RETRIES = 2
+
+/**
+ * Keep short routing duties concise unless the caller overrides verbosity.
+ */
+function getDefaultTextVerbosityForDuty(
+  dutyType: LLMDuties | null
+): CompletionParams['textVerbosity'] | undefined {
+  return dutyType && LOW_VERBOSITY_DUTIES.has(dutyType)
+    ? 'low'
+    : undefined
+}
+
+/**
+ * Applies per-model user overrides without defeating duty safety settings.
+ */
+function applyConfiguredModelSettings(
+  completionParams: CompletionParams,
+  target: ResolvedLLMTarget
+): void {
+  const settings = CONFIG_STATE.getModelSettingsState().getSettings(target)
+  const internalReasoningEffort = completionParams.dutyType === LLMDuties.Inference && completionParams.usagePurpose
+    ? INFERENCE_REASONING_EFFORTS[completionParams.usagePurpose]
+    : undefined
+  const supported = internalReasoningEffort && getLLMModelCatalogEntry(target.provider, target.model)?.reasoning
+
+  // Reasoning can consume the entire output budget before a record is emitted.
+  const extraction = completionParams.usagePurpose === InferencePurpose.Experience ||
+    completionParams.usagePurpose === InferencePurpose.Memory
+  if (extraction && completionParams.data && supported?.includes('none')) {
+    completionParams.disableThinking = true
+    completionParams.reasoningMode = 'off'
+    completionParams.reasoningEffort = 'none'
+    delete completionParams.reasoningUseDefaultEffort
+  }
+
+  // Bounded extraction and classification should not inherit expensive task
+  // reasoning. Autonomous task execution remains an ordinary ReAct request.
+  if (internalReasoningEffort &&
+    completionParams.disableThinking !== true &&
+    completionParams.reasoningMode !== 'off' &&
+    completionParams.reasoningEffort !== 'none' &&
+    supported?.includes(internalReasoningEffort)) {
+    completionParams.reasoningMode = 'on'
+    completionParams.reasoningEffort = internalReasoningEffort
+    delete completionParams.reasoningUseDefaultEffort
+  }
+
+  const hasDutyReasoningOverride =
+    completionParams.disableThinking === true ||
+    completionParams.reasoningMode === 'off' ||
+    completionParams.reasoningEffort !== undefined ||
+    completionParams.reasoningUseDefaultEffort === true ||
+    completionParams.thoughtTokensBudget !== undefined
+
+  if (settings.reasoning !== 'auto' && !hasDutyReasoningOverride) {
+    completionParams.reasoningMode = settings.reasoning === 'none'
+      ? 'off'
+      : 'on'
+
+    if (settings.reasoning === 'on') {
+      completionParams.reasoningUseDefaultEffort = true
+    } else {
+      completionParams.reasoningEffort = settings.reasoning
+    }
+
+    if (settings.reasoning === 'none') {
+      completionParams.disableThinking = true
+    }
+  }
+
+  // Short guarded/off duties and explicit effort or token budgets retain priority.
+  if (
+    settings.reasoning === 'auto' &&
+    !hasDutyReasoningOverride &&
+    completionParams.reasoningMode === 'on' &&
+    !completionParams.reasoningEffort &&
+    !completionParams.reasoningUseDefaultEffort &&
+    completionParams.thoughtTokensBudget === undefined
+  ) {
+    const { effort } = getLLMModelDefaultReasoning(target.provider, target.model)
+
+    if (effort) {
+      completionParams.reasoningEffort = effort
+    }
+  }
+
+  // AI SDK v4 still calls OpenAI's Fast Mode "priority". OpenRouter maps
+  // the same internal hint to throughput routing in its provider adapter.
+  if (!completionParams.serviceTier) {
+    if (settings.speed === 'fast') {
+      completionParams.serviceTier = 'priority'
+    } else if (settings.speed === 'normal') {
+      completionParams.serviceTier = 'default'
+    }
+  }
+}
+
+/**
+ * Choose the existing inference deadline for local and remote providers.
+ */
+function getDefaultTimeoutForProvider(providerName: LLMProviders): number {
+  return LOCAL_SERVER_PROVIDERS.has(providerName) ? 32_000 : 120_000
+}
+
+/**
+ * Recognize object schemas whose explicit type can safely be supplied.
+ */
+function isObjectLikeToolSchema(schema: Record<string, unknown>): boolean {
+  if (schema['type'] === 'object') {
+    return true
+  }
+
+  if (
+    schema['properties'] &&
+    typeof schema['properties'] === 'object' &&
+    !Array.isArray(schema['properties'])
+  ) {
+    return true
+  }
+
+  if (Array.isArray(schema['required'])) {
+    return true
+  }
+
+  const compositeKeywords: Array<'oneOf' | 'anyOf' | 'allOf'> = [
+    'oneOf',
+    'anyOf',
+    'allOf'
+  ]
+
+  for (const keyword of compositeKeywords) {
+    const variants = schema[keyword]
+    if (!Array.isArray(variants) || variants.length === 0) {
+      continue
+    }
+
+    const allVariantsObjectLike = variants.every((variant) => {
+      if (!variant || typeof variant !== 'object' || Array.isArray(variant)) {
+        return false
+      }
+
+      const variantSchema = variant as Record<string, unknown>
+      if (variantSchema['type'] === 'object') {
+        return true
+      }
+
+      return Boolean(
+        variantSchema['properties'] &&
+          typeof variantSchema['properties'] === 'object' &&
+          !Array.isArray(variantSchema['properties'])
+      )
+    })
+
+    if (allVariantsObjectLike) {
+      return true
+    }
+  }
+
+  return false
+}
+
+/**
+ * Supply object types required by providers without changing declared schemas.
+ */
+function normalizeToolSchemasForCompatibility(
+  tools: CompletionParams['tools']
+): CompletionParams['tools'] {
+  if (!Array.isArray(tools) || tools.length === 0) {
+    return tools
+  }
+
+  let hasAdjustedSchema = false
+
+  const normalizedTools = tools.map((tool) => {
+    if (!tool?.function?.parameters) {
+      return tool
+    }
+
+    const parameters = tool.function.parameters
+    const hasExplicitType = typeof parameters['type'] === 'string'
+
+    if (hasExplicitType || !isObjectLikeToolSchema(parameters)) {
+      return tool
+    }
+
+    hasAdjustedSchema = true
+
+    return {
+      ...tool,
+      function: {
+        ...tool.function,
+        parameters: {
+          type: 'object',
+          ...parameters
+        }
+      }
+    }
+  })
+
+  if (hasAdjustedSchema) {
+    LogHelper.title('LLM Provider')
+    LogHelper.debug(
+      'Normalized tool parameter schema for provider compatibility (added root type="object").'
+    )
+  }
+
+  return normalizedTools
+}
+
+/**
+ * Copy a request without the tool-choice hint rejected by a provider.
+ */
+export function withOmittedToolChoice(
+  completionParams: CompletionParams
+): CompletionParams {
+  const nextParams: CompletionParams = {
+    ...completionParams
+  }
+
+  if ('toolChoice' in nextParams) {
+    delete nextParams.toolChoice
+  }
+
+  return nextParams
+}
+
+/**
+ * Apply duty defaults and provider compatibility before dispatch.
+ */
+export function prepareCompletionRequest(
+  completionParams: CompletionParams,
+  providerName: LLMProviders,
+  target: ResolvedLLMTarget
+): asserts completionParams is PreparedCompletionParams {
+  completionParams.timeout =
+    completionParams.timeout ?? getDefaultTimeoutForProvider(providerName)
+  completionParams.maxRetries =
+    completionParams.maxRetries ?? DEFAULT_MAX_EXECUTION_RETRIES
+  completionParams.data = completionParams.data ?? null
+  completionParams.systemPrompt = completionParams.systemPrompt ?? ''
+  completionParams.temperature =
+    completionParams.temperature ?? DEFAULT_TEMPERATURE
+  // Agent turns and Pulse decisions may generate reasoning before their
+  // visible result. Honor explicit caps and otherwise use provider defaults
+  // for remote agent turns and Pulse decisions.
+  if (completionParams.usagePurpose !== InferencePurpose.PulsePlanning &&
+    (completionParams.dutyType !== LLMDuties.ReAct || LOCAL_SERVER_PROVIDERS.has(providerName))) {
+    completionParams.maxTokens ??= DEFAULT_MAX_TOKENS
+  }
+  completionParams.textVerbosity =
+    completionParams.textVerbosity ??
+    getDefaultTextVerbosityForDuty(completionParams.dutyType)
+  completionParams.remoteProviderErrorRetries =
+    Math.min(
+      completionParams.remoteProviderErrorRetries ?? DEFAULT_REMOTE_PROVIDER_ERROR_RETRIES,
+      DEFAULT_REMOTE_PROVIDER_ERROR_RETRIES
+    )
+
+  applyConfiguredModelSettings(completionParams, target)
+
+  // TODO: support onToken (stream) for Groq provider too
+  completionParams.onToken = completionParams.onToken || ((): void => {})
+  completionParams.onReasoningToken =
+    completionParams.onReasoningToken || ((): void => {})
+  completionParams.shouldStream = completionParams.shouldStream ?? false
+
+  const normalizedTools = normalizeToolSchemasForCompatibility(
+    completionParams.tools
+  )
+  if (normalizedTools) {
+    completionParams.tools = normalizedTools
+  } else if ('tools' in completionParams) {
+    delete completionParams.tools
+  }
+
+  if (completionParams.tools?.length && completionParams.toolChoice !== undefined) {
+    getProviderPolicy(providerName).prepareTools?.(completionParams)
+  }
+}

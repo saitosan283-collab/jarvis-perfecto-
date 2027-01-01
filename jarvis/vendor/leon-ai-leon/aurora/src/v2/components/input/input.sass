@@ -1,0 +1,116 @@
+.input
+  position: relative
+  display: block
+  width: 100%
+
+.input-icon
+  position: absolute
+  top: 50%
+  inset-inline-start: var(--space-lg)
+  z-index: 1
+  color: var(--color-text-secondary)
+  font-size: var(--font-size-lg)
+  line-height: 1
+  pointer-events: none
+  transform: translateY(-50%)
+  transition: color var(--transition-duration-main) var(--transition-timing-main)
+
+.input-field
+  box-sizing: border-box
+  display: block
+  width: 100%
+  min-height: 40px
+  padding: 0 var(--space-lg)
+  border: 1px solid var(--color-input-border)
+  border-radius: var(--border-radius-md)
+  outline: 0
+  background-color: var(--color-surface-elevated)
+  color: var(--input-native-text-color, var(--color-text))
+  caret-color: var(--color-accent)
+  font-family: var(--font-family)
+  font-size: var(--font-size-md)
+  line-height: var(--line-height-md)
+  transition: background-color var(--transition-duration-main) var(--transition-timing-main), border-color var(--transition-duration-main) var(--transition-timing-main)
+
+  &::placeholder
+    color: var(--color-text-secondary)
+
+  &:hover
+    border-color: var(--color-border-strong)
+
+  &:focus,
+  &:active
+    border-color: var(--color-accent)
+
+  &[type='search']
+    appearance: textfield
+
+    &::-webkit-search-cancel-button,
+    &::-webkit-search-decoration
+      appearance: none
+
+.input-small
+  .input-field
+    min-height: var(--control-md-height, 34px)
+    padding-inline: var(--space-md)
+
+  .input-icon
+    inset-inline-start: var(--space-md)
+
+.input-large
+  .input-field
+    min-height: 56px
+
+.input-with-icon
+  &.input-small .input-field
+    padding-inline-start: calc((var(--space-md) * 2) + var(--font-size-lg))
+
+  &.input-medium .input-field,
+  &.input-large .input-field
+    padding-inline-start: calc((var(--space-lg) * 2) + var(--font-size-lg))
+
+  &:focus-within
+    .input-icon
+      color: var(--color-accent)
+
+.input-with-action
+  display: grid
+  grid-template-columns: minmax(0, 1fr) auto
+
+  .input-field
+    min-width: 0
+    border-inline-end: 0
+    border-start-end-radius: 0
+    border-end-end-radius: 0
+
+  > .button
+    align-self: stretch
+    border-radius: var(--border-radius-md)
+    border-start-start-radius: 0
+    border-end-start-radius: 0
+
+.input-header
+  .input-field
+    padding-inline: var(--space-sm)
+    border-width: 0 0 1px
+    border-radius: 0
+
+.input-embedded
+  .input-field
+    min-height: 0
+    padding: 0
+    border: 0
+    border-radius: 0
+    background-color: transparent
+
+    &:hover,
+    &:focus,
+    &:active
+      border: 0
+
+textarea.input-field
+  resize: vertical
+
+.input-default textarea.input-field
+  min-height: calc(4 * var(--line-height-md) + 2 * var(--space-sm) + 2px)
+  padding-block: var(--space-sm)

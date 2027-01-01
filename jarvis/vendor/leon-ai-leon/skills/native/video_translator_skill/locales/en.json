@@ -1,0 +1,350 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill-locale-config.json",
+  "actions": {
+    "download_video": {
+      "missing_param_follow_ups": {
+        "video_url": [
+          "Please provide the URL of the video you want to translate.",
+          "What video URL would you like me to download for translation?"
+        ],
+        "target_language": [
+          "What language would you like to translate the video into?",
+          "Please specify the target language for translation (e.g., Chinese, Spanish, French)."
+        ]
+      },
+      "answers": {
+        "download_started": [
+          "I'm downloading the video from {{ video_url }} in {{ quality }} quality for translation to {{ target_language }}. This may take a moment...",
+          "Starting video download for {{ target_language }} translation..."
+        ],
+        "download_progress": [
+          "Downloading... {{ percentage }}% complete. Speed: {{ speed }}. ETA: {{ eta }}. Size: {{ size }}.",
+          "Download progress: {{ percentage }}% complete. Speed: {{ speed }}. ETA: {{ eta }}. Size: {{ size }}."
+        ],
+        "download_completed": [
+          "✅ I downloaded the video ({{ file_size }}) to {{ file_path }}. I’m ready to translate it into {{ target_language }}.",
+          "I saved the video ({{ file_size }}) to {{ file_path }} for translation into {{ target_language }}."
+        ],
+        "download_failed": [
+          "❌ Failed to download the video from {{ video_url }}. Error: {{ error }}",
+          "Sorry, I couldn't download the video. Please check if the URL is valid and accessible."
+        ],
+        "download_error": [
+          "❌ I couldn’t download the video. {{ error }}",
+          "There was a problem downloading the video from {{ video_url }}: {{ error }}"
+        ]
+      }
+    },
+    "extract_audio": {
+      "missing_param_follow_ups": {
+        "video_path": [
+          "Please provide the path to the video file from which to extract audio.",
+          "What video file would you like me to extract audio from?"
+        ],
+        "target_language": [
+          "What language are you translating to?",
+          "Please specify the target language for translation (e.g., Chinese, Spanish, French)."
+        ]
+      },
+      "answers": {
+        "no_video_info": [
+          "❌ No video information found in memory. Please download a video first using the 'download_video' action.",
+          "I need a video before I can extract audio. Please download one first."
+        ],
+        "video_file_not_found": [
+          "❌ I couldn't find the video file at {{ video_path }}. Please check the file path.",
+          "The specified video file doesn't exist or is not accessible."
+        ],
+        "extraction_started": [
+          "🎵 Extracting audio from {{ video_path }} ({{ video_size }}) in {{ audio_format }} format for {{ target_language }} translation...",
+          "I’m extracting the audio for translation into {{ target_language }}..."
+        ],
+        "extraction_completed": [
+          "✅ I extracted the {{ audio_format }} audio ({{ audio_size }}) to {{ folder_path }} for translation into {{ target_language }}.",
+          "I saved the {{ audio_format }} audio ({{ audio_size }}) in {{ folder_path }}. I’m ready to translate it into {{ target_language }}."
+        ],
+        "extraction_failed": [
+          "❌ Failed to extract audio from {{ video_path }}. Error: {{ error }}",
+          "Sorry, I couldn't extract the audio. Please check if the video file is valid."
+        ],
+        "extraction_error": [
+          "❌ I couldn’t extract the audio. {{ error }}",
+          "There was a problem extracting audio from {{ video_path }}: {{ error }}"
+        ]
+      }
+    },
+    "translate_transcription": {
+      "missing_param_follow_ups": {
+        "transcription_path": [
+          "Please provide the path to the transcription file to translate.",
+          "What transcription file would you like me to translate?"
+        ],
+        "target_language": [
+          "What language would you like to translate into?",
+          "Please specify the target language for translation (e.g., Chinese, Spanish, French)."
+        ]
+      },
+      "answers": {
+        "transcription_not_found": [
+          "❌ I couldn't find the given transcription file to translate.",
+          "The specified transcription file doesn't exist or is not accessible."
+        ],
+        "target_language_missing": [
+          "❌ Target language is required for translation. Please specify which language to translate into.",
+          "I need to know which language to translate to. Please specify a target language."
+        ],
+        "no_segments_found": [
+          "❌ No segments found in the transcription file. The file may be empty or corrupted.",
+          "The transcription file appears to be empty or invalid."
+        ],
+        "translation_started": [
+          "🌐 Starting translation of {{ segment_count }} segments from {{ transcription_path }} to {{ target_language }} using {{ model }}...",
+          "Beginning translation to {{ target_language }} using {{ model }}. Processing {{ segment_count }} segments..."
+        ],
+        "translating_batch": [
+          "📝 Translating batch {{ batch_number }}/{{ total_batches }} ({{ segments_in_batch }} segments)...",
+          "⏳ Processing batch {{ batch_number }} of {{ total_batches }}..."
+        ],
+        "translation_api_error": [
+          "❌ Translation API error in batch {{ batch_number }}: {{ error }}",
+          "Failed to translate batch {{ batch_number }}. Error: {{ error }}"
+        ],
+        "translation_completed": [
+          "✅ I translated {{ segment_count }} segments into {{ target_language }} and saved them to {{ translated_path }}.",
+          "I saved the {{ target_language }} translation of {{ segment_count }} segments to {{ translated_path }}."
+        ],
+        "translation_error": [
+          "❌ I couldn’t translate the transcript. {{ error }}",
+          "Translation failed with error: {{ error }}"
+        ]
+      }
+    },
+    "get_speakers_references": {
+      "missing_param_follow_ups": {
+        "transcription_path": [
+          "Please provide the path to the transcription file.",
+          "What transcription file contains the speaker information?"
+        ],
+        "audio_path": [
+          "Please provide the path to the audio file.",
+          "What audio file should I extract speaker references from?"
+        ]
+      },
+      "answers": {
+        "transcription_not_found": [
+          "❌ I couldn't find the transcription file. Please ensure the transcription has been completed first.",
+          "The transcription file doesn't exist or is not accessible."
+        ],
+        "audio_not_found": [
+          "❌ I couldn't find the audio file. Please ensure the audio has been extracted first.",
+          "The audio file doesn't exist or is not accessible."
+        ],
+        "no_speakers_found": [
+          "❌ No speakers found in the transcription. The transcription may be empty or invalid.",
+          "I couldn't find any speaker information in the transcription file."
+        ],
+        "extraction_started": [
+          "🎤 Starting speaker reference extraction for {{ speaker_count }} speakers from {{ audio_path }}...",
+          "Extracting voice references for {{ speaker_count }} speakers..."
+        ],
+        "no_valid_segments": [
+          "⚠️ No valid segments found for speaker {{ speaker }} after the first third of the audio.",
+          "Skipping speaker {{ speaker }} - insufficient audio segments."
+        ],
+        "insufficient_audio": [
+          "⚠️ Insufficient audio for speaker {{ speaker }} to create 10-second references.",
+          "Speaker {{ speaker }} doesn't have enough clear audio for reference extraction."
+        ],
+        "extracting_reference": [
+          "✂️ Extracting reference {{ reference_number }} for speaker {{ speaker }} starting at {{ start_time }} ({{ duration }} seconds)...",
+          "Creating reference audio {{ reference_number }} for speaker {{ speaker }}..."
+        ],
+        "speaker_references_created": [
+          "✅ Speaker {{ speaker }} references created: {{ reference1_path }} and {{ reference2_path }}",
+          "I saved voice references for speaker {{ speaker }}."
+        ],
+        "extraction_completed": [
+          "✅ Speaker reference extraction completed! Created references for {{ speaker_count }} speakers in {{ folder_path }}",
+          "All speaker voice references have been extracted and saved to {{ folder_path }}"
+        ],
+        "extraction_error": [
+          "❌ I couldn’t extract the speaker references. {{ error }}",
+          "Failed to extract speaker references: {{ error }}"
+        ]
+      }
+    },
+    "detect_genders": {
+      "answers": {
+        "no_speaker_references": [
+          "❌ No speaker references available to analyze gender.",
+          "I couldn't find any voice reference clips to determine gender for the speakers."
+        ],
+        "genders_detected": [
+          "✅ Gender detection complete! Here are the detected genders for each speaker: {{ genders }}.",
+          "Gender analysis finished: {{ count }} speakers processed. Results: {{ genders }}."
+        ]
+      }
+    },
+    "create_new_audio": {
+      "answers": {
+        "translated_transcription_not_found": [
+          "❌ I couldn't find the translated transcription file. Please run the translate_transcription action first.",
+          "I couldn’t find the translated transcript. Check that the translation finished."
+        ],
+        "audio_not_found": [
+          "❌ I couldn't find the original audio file needed for reference.",
+          "I couldn’t find the original audio. Check that extract_audio finished."
+        ],
+        "speaker_references_missing": [
+          "❌ Speaker references are missing. Please run the get_speakers_references action first.",
+          "I need speaker voice references to generate the dubbed audio. Please complete the speaker reference extraction step."
+        ],
+        "target_language_missing": [
+          "❌ Target language is required for audio synthesis. {{ note ? note : 'Please specify the target language.' }}",
+          "I need to know the target language to generate the dubbed audio. {{ note ? note : 'Please specify which language to use.' }}"
+        ],
+        "no_segments_found": [
+          "❌ No segments found in the translated transcription.",
+          "The translated transcription appears to be empty or invalid."
+        ],
+        "synthesis_started": [
+          "🎙️ Starting audio synthesis for {{ segment_count }} segments with {{ speaker_count }} speakers in {{ target_language }} using {{ provider }}...",
+          "Beginning dubbed audio generation with {{ speaker_count }} voices for {{ target_language }} translation (Provider: {{ provider }})..."
+        ],
+        "grouping_segments": [
+          "📊 I’m analyzing and grouping segments...",
+          "Organizing transcript segments into natural speech groups..."
+        ],
+        "segments_grouped": [
+          "✅ I combined {{ original_count }} segments into {{ grouped_count }} groups.",
+          "Grouped {{ original_count }} segments into {{ grouped_count }} natural speech units."
+        ],
+        "preparing_synthesis_tasks": [
+          "📋 Preparing {{ total_groups }} synthesis tasks for batch processing...",
+          "Setting up batch synthesis for {{ total_groups }} audio segments..."
+        ],
+        "batch_synthesis_started": [
+          "🎙️ Running batch synthesis for {{ task_count }} segments using {{ provider }}. This will be much faster!",
+          "Starting optimized batch synthesis of {{ task_count }} segments with {{ provider }}..."
+        ],
+        "batch_synthesis_completed": [
+          "✅ Batch synthesis completed! Generated {{ task_count }} audio segments.",
+          "I synthesized {{ task_count }} audio segments in a batch."
+        ],
+        "batch_synthesis_failed": [
+          "❌ Batch synthesis failed: {{ error }}",
+          "Failed to generate audio in batch mode: {{ error }}"
+        ],
+        "post_processing_started": [
+          "⚙️ Post-processing {{ segment_count }} synthesized segments (tempo adjustment, synchronization)...",
+          "Applying tempo adjustments and synchronization to {{ segment_count }} segments..."
+        ],
+        "segment_not_generated": [
+          "⚠️ Segment {{ segment_number }} was not generated. Skipping.",
+          "Audio file for segment {{ segment_number }} is missing. Skipping post-processing."
+        ],
+        "speaker_reference_not_found": [
+          "⚠️ No voice reference found for speaker {{ speaker }}. Skipping this segment.",
+          "Speaker {{ speaker }} doesn't have a voice reference. Cannot generate audio for this segment."
+        ],
+        "synthesis_failed": [
+          "❌ Failed to synthesize audio for group {{ group_number }}: {{ error }}",
+          "Audio generation failed for segment {{ group_number }}: {{ error }}"
+        ],
+        "capping_speed": [
+          "⚠️ Segment {{ segment_number }}: Capping speed adjustment from {{ requested_speed }}x to {{ capped_speed }}x to maintain audio quality.",
+          "Segment {{ segment_number }}: Speed limited to {{ capped_speed }}x (requested: {{ requested_speed }}x) for better quality."
+        ],
+        "tempo_adjustment_failed": [
+          "⚠️ Failed to adjust tempo for group {{ group_number }}: {{ error }}. Using original speed.",
+          "Tempo adjustment failed for segment {{ group_number }}. Keeping original timing."
+        ],
+        "assembling_audio": [
+          "🎼 I’m assembling and syncing the dubbed audio...",
+          "I’m combining the segments into one track..."
+        ],
+        "audio_assembly_completed": [
+          "✅ I saved the dubbed audio to {{ output_path }}.",
+          "I assembled the audio track and saved it to {{ output_path }}."
+        ],
+        "audio_assembly_failed": [
+          "❌ Failed to assemble audio segments: {{ error }}",
+          "Audio assembly failed with error: {{ error }}"
+        ],
+        "audio_assembly_note": ["ℹ️ Note: {{ note }}", "Info: {{ note }}"],
+        "synthesis_completed": [
+          "✅ I synthesized {{ processed_count }} segments in {{ target_language }}. I saved the audio to {{ output_path }}, the segments to {{ output_folder }} and the manifest to {{ manifest_path }}.",
+          "I dubbed {{ processed_count }} segments in {{ target_language }} and saved the audio to {{ output_path }}."
+        ],
+        "synthesis_error": [
+          "❌ I couldn’t synthesize the audio. {{ error }}",
+          "Failed to generate dubbed audio: {{ error }}"
+        ]
+      }
+    },
+    "merge_audio": {
+      "missing_param_follow_ups": {
+        "video_path": [
+          "Please provide the path to the original video file.",
+          "What video file would you like me to merge the dubbed audio with?"
+        ],
+        "dubbed_audio_path": [
+          "Please provide the path to the dubbed audio file.",
+          "Where is the dubbed audio file that should replace the original audio?"
+        ],
+        "target_language": [
+          "What language is the dubbed audio in?",
+          "Please specify the target language for the video."
+        ]
+      },
+      "answers": {
+        "no_video_path": [
+          "❌ No video path found. Please download a video first or provide a video_path parameter.",
+          "I couldn't find the video file. Please run the download_video action first or specify a video path."
+        ],
+        "no_dubbed_audio_path": [
+          "❌ No dubbed audio path found. Please run the create_new_audio action first or provide a dubbed_audio_path parameter.",
+          "I couldn’t find the dubbed audio. Check that create_new_audio finished."
+        ],
+        "video_file_not_found": [
+          "❌ I couldn't find the video file at {{ video_path }}. Please check the file path.",
+          "The specified video file doesn't exist or is not accessible at {{ video_path }}."
+        ],
+        "dubbed_audio_file_not_found": [
+          "❌ I couldn't find the dubbed audio file at {{ dubbed_audio_path }}. Please check the file path.",
+          "The specified dubbed audio file doesn't exist or is not accessible at {{ dubbed_audio_path }}."
+        ],
+        "merge_started": [
+          "🎬 Merging {{ dubbed_audio_path }} ({{ audio_size }}) with {{ video_path }} ({{ video_size }}){{ target_language ? ' for ' + target_language + ' version' : '' }}...",
+          "Starting audio replacement process{{ target_language ? ' to create ' + target_language + ' version' : '' }}..."
+        ],
+        "merging_with_instrumental": [
+          "🎵 I’m combining the dubbed audio with the original instrumental track...",
+          "Combining dubbed vocals with the instrumental background..."
+        ],
+        "merge_completed": [
+          "✅ I saved the video with {{ target_language }} audio in {{ folder_path }}. I combined the original video {{ original_video }} and the dubbed audio {{ dubbed_audio }} into {{ merged_video_path }} ({{ merged_size }}).",
+          "I saved the {{ target_language }} video ({{ merged_size }}) in {{ folder_path }}. The file is {{ merged_video_path }}."
+        ],
+        "merge_failed": [
+          "❌ Failed to merge audio with video {{ video_path }}. Error: {{ error }}",
+          "Sorry, I couldn't merge the audio with the video. Please check if both files are valid."
+        ],
+        "merge_error": [
+          "❌ I couldn’t merge the audio. {{ error }}",
+          "There was a problem merging the audio with the video: {{ error }}"
+        ]
+      }
+    }
+  },
+  "common_answers": {
+    "processing_started": [
+      "🚀 Starting video translation workflow for {{ target_language }}...",
+      "I’m translating the video into {{ target_language }}."
+    ],
+    "workflow_info": [
+      "📋 Video Translation Workflow: 1) Download video → 2) Extract audio → 3) Transcribe → 4) Translate → 5) Merge",
+      "This skill translates videos using speech-to-text and AI translation."
+    ]
+  }
+}

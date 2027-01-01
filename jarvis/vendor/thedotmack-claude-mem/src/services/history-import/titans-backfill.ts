@@ -1,0 +1,240 @@
+import { randomUUID } from 'node:crypto';
+import { z } from 'zod';
+import { observationModelLabel, withObservationProvenance } from '../../shared/observation-provenance.js';
+import { isTranscriptArchiveEnabled } from '../../shared/archived-turn.js';
+import { SettingsDefaultsManager, type SettingsDefaults } from '../../shared/SettingsDefaultsManager.js';
+import { USER_SETTINGS_PATH } from '../../shared/paths.js';
+import { loadDocument } from '../../shared/settings-document.js';
+import { isObserverQuotaCooldownActive, isObserverUnhealthy, readObserverHealth } from '../../shared/observer-health.js';
+import { logger } from '../../utils/logger.js';
+import { exclusionPatternText } from '../../utils/project-filter.js';
+import { ModeManager } from '../domain/ModeManager.js';
+import type { ModeConfig } from '../domain/types.js';
+import type { SessionStore } from '../sqlite/SessionStore.js';
+import { HARD_CAP_RECOVERY_MAX_PAID_SENDS } from '../sqlite/observer-coverage.js';
+import {
+  isConversationObservationRunning, shouldObserveConversation, type ConversationObserverCall,
+} from '../worker/conversation-observation.js';
+import { candidates, lastPrompt, readCandidate } from './titans-source.js';
+import { parseTitansReply, titansPrompts } from './titans-inference.js';
+
+/**
+ * Applying sends each window to the person's own Claude-Mem observer, the same
+ * one-request path live TITANS uses. Only a person running the command applies.
+ * maxPaidSends is an optional per-run limit someone can pass from the CLI;
+ * without it a run covers all history.
+ */
+export const backfillOptions = z.object({
+  apply: z.boolean(),
+  maxPaidSends: z.number().int().positive().max(HARD_CAP_RECOVERY_MAX_PAID_SENDS).optional(),
+  limit: z.number().int().positive().optional(),
+}).strict().refine(o => o.apply || (!o.maxPaidSends && !o.limit));
+type Options = z.infer<typeof backfillOptions>;
+
+interface Dependencies {
+  store: SessionStore;
+  active: (id: number) => boolean;
+  workspaceAccount?: () => string | undefined;
+  shutdown: () => boolean;
+  configured: () => ConversationObserverCall | null;
+  settings?: () => SettingsDefaults;
+  mode?: () => ModeConfig;
+  health?: typeof readObserverHealth;
+  home?: string;
+  /** Where the one automatic notice goes. Defaults to the worker log. */
+  notify?: (message: string) => void;
+}
+
+/** Shown once after an upgrade: the command that counts past turns and the one that observes them. */
+export const TITANS_BACKFILL_COMMAND = 'npx claude-mem observer backfill-titans';
+export const TITANS_HISTORY_NOTICE = 'TITANS history: turns from before this upgrade may not be observed yet. '
+  + `Nothing was counted or sent. To count them, run: ${TITANS_BACKFILL_COMMAND}. `
+  + `To observe them on your Claude-Mem observer, run: ${TITANS_BACKFILL_COMMAND} --apply `
+  + '(add --max-paid-sends N to cap the requests).';
+
+function settings() {
+  if (loadDocument(USER_SETTINGS_PATH).error) throw new Error('Unreadable settings');
+  return SettingsDefaultsManager.loadFromFile(USER_SETTINGS_PATH, true, { readOnly: true });
+}
+
+export function titansBackfillEnabled(s: SettingsDefaults) {
+  return s.CLAUDE_MEM_RUNTIME === 'worker' && !s.CLAUDE_MEM_WORKER_URL.trim()
+    && shouldObserveConversation(s) && isTranscriptArchiveEnabled(s);
+}
+
+function counts() {
+  return { scanned: 0, existing: 0, eligible: 0, native: 0, windows: 0, calls: 0, completed: 0,
+    stored: 0, nothingNoted: 0, failed: 0, changed: 0, busy: 0, limited: false, stopped: false };
+}
+type Counts = ReturnType<typeof counts>;
+
+/**
+ * Historical TITANS is stateless across turns. A reconstruction boundary is
+ * one exact exchange, including every window. Only terminal results survive.
+ *
+ * A run someone starts with --apply sends every window to their own Claude-Mem
+ * observer (the provider and model in settings) through the same one-request
+ * path live TITANS uses: one paid send per request, no retry. Ollama answers
+ * only when someone chose it as their observer. The observer's off switch, an
+ * unhealthy observer and a quota cooldown stop a run before the first request
+ * and between requests.
+ *
+ * Nothing here starts by itself. Saved source data must not trigger automatic
+ * paid backfill, and nothing resumes paused work later
+ * (docs/architecture/observer-lifecycle.md, AGENTS.md). The worker only names
+ * the command, once. It does not count first: reading a long history took over
+ * 28 minutes of the worker's thread and dropped live capture meanwhile (#8430).
+ */
+export class TitansBackfill {
+  private running = false;
+  private through = 0;
+  constructor(private readonly deps: Dependencies) {}
+
+  /** After Layer 3 initialization, freeze the upgrade boundary with one indexed
+   * lookup. Never let a restart turn failed live sends into new history. */
+  prepare(): void {
+    const { db } = this.deps.store;
+    db.transaction(() => {
+      db.run(`CREATE TABLE IF NOT EXISTS titans_history (
+        id INTEGER PRIMARY KEY CHECK(id=1), through_prompt INTEGER NOT NULL, finished INTEGER NOT NULL DEFAULT 0
+      )`);
+      db.run('INSERT OR IGNORE INTO titans_history(id,through_prompt) SELECT 1,coalesce(max(id),0) FROM user_prompts');
+      this.through = db.query<{ n: number }, []>('SELECT through_prompt AS n FROM titans_history WHERE finished=0').get()?.n ?? 0;
+    }).immediate();
+  }
+
+  /** The first session to finish after an upgrade shows the notice, once. It reads no history. */
+  onSessionCompleted(): void {
+    if (!this.through || this.deps.shutdown()) return;
+    try {
+      if (!titansBackfillEnabled((this.deps.settings ?? settings)())) return;
+      this.deps.store.db.run('UPDATE titans_history SET finished=1 WHERE id=1');
+      this.through = 0;
+      const notify = this.deps.notify ?? ((message: string) => logger.info('WORKER', message));
+      notify(TITANS_HISTORY_NOTICE);
+    } catch {
+      logger.debug('WORKER', 'TITANS history notice not shown. Check capture and archive settings.');
+    }
+  }
+
+  async run(options: Options, cancel: () => boolean, progress?: (counts: Counts) => void) {
+    const input = backfillOptions.parse(options);
+    return this.execute(input, lastPrompt(this.deps.store), () => this.deps.shutdown() || cancel(), progress);
+  }
+
+  private async execute(options: Options, through: number, stop: () => boolean, progress?: (counts: Counts) => void) {
+    if (this.running) throw new Error('TITANS history is already running');
+    this.running = true;
+    try {
+      return await this.scan(options, through, stop, progress);
+    } finally {
+      this.running = false;
+    }
+  }
+
+  private async scan(options: Options, through: number, stop: () => boolean, progress?: (counts: Counts) => void) {
+    const { store, active, settings: read = settings } = this.deps;
+    const result = counts();
+    const initial = read();
+    if (!titansBackfillEnabled(initial)) throw new Error('TITANS capture or archive disabled');
+    const excluded = exclusionPatternText(initial.CLAUDE_MEM_EXCLUDED_PROJECTS);
+    const account = this.deps.workspaceAccount?.();
+    const allowed = () => {
+      if (stop()) return false;
+      const s = read();
+      return titansBackfillEnabled(s) && exclusionPatternText(s.CLAUDE_MEM_EXCLUDED_PROJECTS) === excluded
+        && this.deps.workspaceAccount?.() === account;
+    };
+    const mode = this.deps.mode?.() ?? ModeManager.getInstance().getActiveMode();
+    // Applying always uses the person's own observer. A preview never selects one.
+    const configured = options.apply ? this.deps.configured() : null;
+    if (options.apply && !configured) throw new Error('Configured observer unavailable');
+    const paused = () => {
+      const state = (this.deps.health ?? readObserverHealth)();
+      return isObserverUnhealthy(state) || isObserverQuotaCooldownActive(state);
+    };
+    // Checked before the scan too, so a paused run costs no archive reads.
+    if (!allowed() || (configured && paused())) return { ...result, stopped: true };
+
+    // Avoid inflating megabytes of archive data before every window.
+    // data_version sees other writers, total_changes sees this connection.
+    const revision = () => store.db.query<{ v: string }, []>(
+      "SELECT total_changes() || '/' || data_version AS v FROM pragma_data_version").get()!.v;
+    turns: for await (const candidate of candidates(store, through, excluded, stop, this.deps.home)) {
+      if (stop() || (result.scanned % 128 === 0 && !allowed())) { result.stopped = true; break; }
+      if (!candidate.native) result.scanned++;
+      const sourceRevision = options.apply ? revision() : null;
+      let turn;
+      try { turn = readCandidate(store, candidate, excluded, account); }
+      catch { result.failed++; continue; } // One damaged gzip member does not invalidate other sessions.
+      if (turn === 'existing') {
+        if (!candidate.native) result.existing++;
+        continue;
+      }
+      if (!turn) continue;
+      const { sessionDbId, contentSessionId, project, platformSource, promptNumber, digest, key } = turn;
+      const busy = () => active(sessionDbId) || isConversationObservationRunning(sessionDbId);
+      if (busy()) { result.busy++; continue; }
+      result.eligible++;
+      if (candidate.native) result.native++;
+      let windows = 0;
+      for (const _ of titansPrompts(turn.exchange, mode)) windows++;
+      result.windows += windows;
+      if (!options.apply) continue;
+      if (options.maxPaidSends && result.calls + windows > options.maxPaidSends) {
+        result.limited = true;
+        // Another turn may still fit the remaining budget.
+        if (result.calls === options.maxPaidSends) break;
+        continue;
+      }
+      const current = (commit = false) => {
+        if ((commit && !allowed()) || busy()) return false;
+        if (!commit && sourceRevision === revision()) return candidate.native?.valid() ?? true;
+        const now = readCandidate(store, candidate, excluded, account);
+        return !!now && now !== 'existing' && now.digest === digest;
+      };
+      const observations: Parameters<SessionStore['storeObservations']>[2] = [];
+      for (const prompt of titansPrompts(turn.exchange, mode)) {
+        if (!allowed()) { result.stopped = true; break turns; }
+        if (!current()) { result.changed++; continue turns; }
+        if (paused()) { result.stopped = true; break turns; }
+        result.calls++;
+        progress?.(result);
+        const reply = await configured!({ sessionDbId, contentSessionId, project, platformSource, promptNumber, prompt });
+        const parsed = parseTitansReply(reply.text);
+        if (!parsed) { result.failed++; continue turns; }
+        // Keep the identity of each answering window, even when the last
+        // window skips or a later reply was served by a different model.
+        const metadata = withObservationProvenance(JSON.stringify({ sourceFingerprint: key }), {
+          platformSource, producer: 'conversation-observer', provider: reply.provider,
+        });
+        for (const { attachments: _, ...note } of parsed) {
+          observations.push({ ...note, metadata, generated_by_model: observationModelLabel(reply.model) });
+        }
+      }
+
+      // A competing save, edit, opt-out or deletion during inference wins.
+      // The outer transaction owns both the ordinary memories and their receipt.
+      const ids = store.db.transaction(() => {
+        if (!current(true)) return null;
+        let inserted: number[] = [];
+        if (observations.length) {
+          const memoryId = turn.memoryId ?? store.ensureMemorySessionIdRegistered(sessionDbId, randomUUID());
+          inserted = store.storeObservations(memoryId, project, observations,
+            null, promptNumber, 0, turn.at, undefined, { skipTitleDedup: true, sourceEventKey: key }).insertedObservationIds;
+        }
+        store.db.query('INSERT INTO history_replay_receipts(source_key,source_digest,observation_ids) VALUES (?,?,?)')
+          .run(key, digest, JSON.stringify(inserted));
+        return inserted;
+      }).immediate();
+      if (!ids) { result.changed++; continue; }
+      store.notifySearchDocumentsSaved(ids);
+      result.stored += ids.length;
+      result.completed++;
+      if (!observations.length) result.nothingNoted++;
+      if (options.limit && result.completed >= options.limit) { result.limited = true; break; }
+    }
+    result.stopped ||= stop();
+    return result;
+  }
+}

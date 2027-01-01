@@ -1,0 +1,95 @@
+.feed
+  --feed-bottom-clearance: max(148px, calc(var(--session-composer-height, var(--query-input-height)) + var(--space-xl) * 2 + var(--space-lg)))
+  --feed-entry-gap: 42px
+  --feed-top-clearance: 52px
+  --feed-history-clearance: 0px
+  box-sizing: border-box
+  width: 100%
+  padding: var(--feed-top-clearance) 0 var(--feed-bottom-clearance)
+  color: var(--color-feed-text)
+  font-size: var(--font-size-lg)
+  line-height: var(--line-height-lg)
+
+  // Reading panes hand scrolling back to the feed at either edge. Portaled
+  // dialogs and dropdowns keep their own scroll containment.
+  .scroll-container-viewport
+    overscroll-behavior-y: auto
+
+.feed-with-history
+  --feed-history-clearance: calc(var(--space-xl) + var(--space-lg) * 2)
+
+.feed-virtual-content
+  position: relative
+  width: 100%
+
+.feed-history
+  // Keep the paging slot stable across request states and clear of the top mask.
+  display: flex
+  box-sizing: border-box
+  align-items: center
+  justify-content: center
+  gap: var(--space-sm)
+  min-height: var(--feed-history-clearance)
+  padding: var(--space-md) 0
+  color: var(--color-text-secondary)
+  font-size: var(--font-size-sm)
+  line-height: var(--line-height-sm)
+
+.feed-turn
+  position: absolute
+  top: 0
+  left: 0
+  box-sizing: border-box
+  width: 100%
+
+.feed-turn:not(.feed-turn-latest)
+  padding-bottom: calc(var(--feed-entry-gap) + var(--space-xl))
+
+.feed-turn-latest
+  min-height: calc(var(--app-content-height, var(--app-viewport-height)) - var(--feed-top-clearance) - var(--feed-bottom-clearance) - var(--feed-history-clearance))
+
+.feed-turn-awaiting-owner .owner-message-animate
+  animation-play-state: paused
+
+.feed-entry:not(:last-child)
+  padding-bottom: var(--feed-entry-gap)
+
+.feed-mask
+  position: fixed
+  left: 0
+  z-index: 2
+  width: 100%
+  pointer-events: none
+
+  &::before
+    content: ''
+    position: absolute
+    // Extend the feather beyond the text column to avoid visible side seams.
+    inset: 0 calc(var(--feed-scrim-edge-width) * -1)
+    background-color: var(--color-feed-mask)
+    -webkit-backdrop-filter: var(--feed-mask-backdrop-filter)
+    backdrop-filter: var(--feed-mask-backdrop-filter)
+    -webkit-mask-image: var(--feed-mask-gradient), linear-gradient(90deg, transparent, #000 var(--feed-scrim-edge-width), #000 calc(100% - var(--feed-scrim-edge-width)), transparent)
+    mask-image: var(--feed-mask-gradient), linear-gradient(90deg, transparent, #000 var(--feed-scrim-edge-width), #000 calc(100% - var(--feed-scrim-edge-width)), transparent)
+    -webkit-mask-composite: source-in
+    mask-composite: intersect
+    transition: background-color var(--transition-duration-main) var(--transition-timing-main)
+
+.feed-mask-top
+  --feed-mask-gradient: linear-gradient(to bottom, #000, transparent)
+  top: calc(var(--desktop-titlebar-height) + var(--mobile-app-bar-height, 0px))
+  height: var(--feed-top-clearance)
+
+.feed-mask-bottom
+  --feed-mask-gradient: linear-gradient(to top, #000, transparent)
+  bottom: var(--app-viewport-bottom, 0px)
+  height: var(--feed-bottom-clearance)
+
+@media (max-width: 680px)
+  .feed
+    --feed-bottom-clearance: max(132px, calc(var(--session-composer-height, var(--query-input-height)) + var(--space-xl) * 2 + var(--space-lg)))
+    --feed-top-clearance: var(--space-xl)
+
+@media (prefers-reduced-motion: reduce)
+  .feed-mask::before
+    transition: none

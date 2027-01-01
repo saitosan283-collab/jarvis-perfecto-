@@ -1,0 +1,57 @@
+name: pr-title
+
+on:
+  pull_request_target:
+    types:
+      - opened
+      - edited
+      - reopened
+      - synchronize
+
+permissions:
+  contents: read
+  statuses: write
+
+concurrency:
+  group: pr-title-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    name: Validate PR title
+    # Safe for fork PRs: runs on pull_request_target (allowed explicitly by
+    # repository Actions policy 25628) on GitHub-hosted ubuntu-latest, and
+    # never checks out or executes pull request code.
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      # Pinned to a commit: this job runs on pull_request_target for fork PRs,
+      # so the action must not change under a moved tag.
+      - uses: amannn/action-semantic-pull-request@66e72920af32222769c386d81f89656ebcb6d6d5 # v6.1.4
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          headerPattern: '^([\w ]*)(?:\(([\w$.\-*/ ]*)\))?: (.*)$'
+          headerPatternCorrespondence: type, scope, subject
+          types: |
+            build
+            chore
+            ci
+            docs
+            feat
+            fix
+            memory base
+            perf
+            refactor
+            revert
+            style
+            test
+      - name: Disallow trailing ellipsis
+        shell: bash
+        env:
+          PR_TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          if [[ "$PR_TITLE" == *... ]]; then
+            echo "::error title=Invalid PR title::PR title must not end with an ellipsis (...)"
+            exit 1
+          fi

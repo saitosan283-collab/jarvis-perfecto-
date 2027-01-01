@@ -1,0 +1,192 @@
+"""Legacy Windows Task Scheduler cleanup & hook-only schedule retirement."""
+
+from __future__ import annotations
+
+import dataclasses
+import subprocess
+from importlib.resources import files
+from pathlib import Path
+
+import pytest
+
+from memu.hosts.bridging import Layout
+from memu.hosts.claude_code.cli import SPEC as CLAUDE
+from memu.hosts.codex.cli import SPEC as CODEX
+from memu.hosts.cursor.cli import SPEC as CURSOR
+from memu.hosts.hermes.cli import SPEC as HERMES
+from memu.hosts.host_cli import HostSpec, build_parser, run
+from memu.hosts.openclaw.cli import SPEC as OPENCLAW
+from memu.hosts.pi.cli import SPEC as PI
+from memu.hosts.scheduling import windows
+from memu.hosts.workbuddy.cli import SPEC as WORKBUDDY
+
+SPECS = (CLAUDE, CURSOR, HERMES, CODEX, OPENCLAW, WORKBUDDY, PI)
+
+EXPECTED_TASK_NAMES = {
+    "claude-code": ("memu-bridging-claude-code", ("memu-remember-claude-code",)),
+    "cursor": ("memu-bridging-cursor", ()),
+    "hermes": ("memu-bridging-hermes", ()),
+    "codex": ("memu-bridging-codex", ("memu-remember", "memu-bridging")),
+    "openclaw": ("memu-bridging-openclaw", ("memu-remember", "memu-bridging")),
+    "workbuddy": ("memu-bridging-workbuddy", ()),
+    "pi": ("memu-bridging-pi", ()),
+}
+
+
+def test_task_names_are_declared_once_per_host() -> None:
+    assert {spec.host: (spec.task_name, spec.former_task_names) for spec in SPECS} == EXPECTED_TASK_NAMES
+    for spec in SPECS:
+        assert spec.all_task_names == (spec.task_name, *spec.former_task_names)
+        assert len(set(spec.all_task_names)) == len(spec.all_task_names)
+
+
+def test_host_spec_rejects_invalid_task_names() -> None:
+    with pytest.raises(ValueError, match="invalid task_name"):
+        dataclasses.replace(CLAUDE, task_name="memu remember claude")
+    with pytest.raises(ValueError, match="must not also appear"):
+        dataclasses.replace(CLAUDE, former_task_names=(CLAUDE.task_name,))
+    with pytest.raises(ValueError, match="duplicates"):
+        dataclasses.replace(CLAUDE, former_task_names=("old", "old"))
+
+
+def test_legacy_task_script_is_limited_to_the_given_task() -> None:
+    script = windows.unregister_if_present_script("memu-remember-claude-code")
+    assert "memu-remember-claude-code" in script
+    assert "memu-bridging-claude-code" not in script
+    assert windows.TASK_PATH in script
+    assert "Get-ScheduledTask" in script
+    assert "Unregister-ScheduledTask" in script
+
+
+def test_claude_uninstall_removes_only_known_identities(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    scripts: list[str] = []
+    monkeypatch.setattr(windows.platform, "system", lambda: "Windows")
+
+    def execute(script: str) -> subprocess.CompletedProcess[str]:
+        scripts.append(script)
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(windows, "_run_powershell", execute)
+
+    assert windows.uninstall(CLAUDE, Layout.default(host=CLAUDE.host, base=tmp_path)) == 0
+    assert len(scripts) == 2
+    assert "memu-remember-claude-code" in scripts[0]
+    assert "memu-bridging-claude-code" in scripts[1]
+
+
+def test_windows_uninstall_checks_every_former_name(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    spec = dataclasses.replace(CLAUDE, former_task_names=("memu-old-one", "memu-old-two"))
+    scripts: list[str] = []
+    monkeypatch.setattr(windows.platform, "system", lambda: "Windows")
+
+    def execute(script: str) -> subprocess.CompletedProcess[str]:
+        scripts.append(script)
+        return subprocess.CompletedProcess([], 0, "", "")
+
+    monkeypatch.setattr(windows, "_run_powershell", execute)
+
+    assert windows.uninstall(spec, Layout.default(host=spec.host, base=tmp_path)) == 0
+    assert len(scripts) == len(spec.all_task_names)
+    assert all(any(name in script for script in scripts) for name in spec.all_task_names)
+
+
+def test_cursor_headless_hook_carries_the_trust_flag() -> None:
+    assert CURSOR.hook is not None
+    assert CURSOR.hook.agent.argv == ("cursor-agent", "--trust", "--output-format", "stream-json", "-p")
+
+
+def test_all_hosts_use_hook_or_native_backends() -> None:
+    assert {spec.host: spec.schedule_backend for spec in SPECS} == {
+        "claude-code": "hook",
+        "cursor": "hook",
+        "hermes": "hook",
+        "codex": "native",
+        "openclaw": "hook",
+        "pi": "hook",
+        "workbuddy": "hook",
+    }
+
+
+def test_execution_entry_points_are_windows_only(monkeypatch: pytest.MonkeyPatch, tmp_path: Path) -> None:
+    monkeypatch.setattr(windows.platform, "system", lambda: "Linux")
+    layout = Layout.default(host=CLAUDE.host, base=tmp_path)
+    for call in (
+        lambda: windows.uninstall(CLAUDE, layout),
+        lambda: windows.cleanup(HERMES, layout, remove=False),
+    ):
+        with pytest.raises(RuntimeError):
+            call()
+
+
+def test_cleanup_script_escapes_single_quotes_in_paths() -> None:
+    # A username with an apostrophe (C:\Users\O'Brien) must not break PowerShell single quotes.
+    assert "O''Brien" in windows.cleanup_script(HERMES, Layout.default(HERMES.host, Path("C:\\O'Brien")), remove=False)
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec.host)
+def test_host_commands_replace_packaged_guides(spec: HostSpec) -> None:
+    parser = build_parser(spec)
+    for verb in ("install", "uninstall", "prepare", "commit"):
+        assert callable(parser.parse_args([verb]).handler)
+    for topic in ("install", "uninstall", "task"):
+        with pytest.raises(SystemExit) as exc:
+            parser.parse_args(["docs", topic])
+        assert exc.value.code == 2
+    package = files(f"memu.hosts.{spec.host.replace('-', '_')}")
+    for name in ("INSTALL.md", "UNINSTALL.md", "BRIDGING_TASK.md"):
+        assert not (package / name).is_file()
+
+
+@pytest.mark.parametrize("spec", SPECS, ids=lambda spec: spec.host)
+@pytest.mark.parametrize("system", ("Windows", "Linux", "Darwin"))
+@pytest.mark.parametrize("action", ("install", "verify", "status", "uninstall"))
+def test_hook_host_schedule_actions_on_every_platform(
+    monkeypatch: pytest.MonkeyPatch, spec: HostSpec, system: str, action: str
+) -> None:
+    monkeypatch.setattr(windows.platform, "system", lambda: system)
+    if spec is CLAUDE and (action == "uninstall" or (action == "status" and system == "Darwin")):
+        args = build_parser(spec).parse_args(["schedule", action])
+        assert args.action == action and callable(args.handler)
+        return
+    if spec is HERMES and action in {"status", "uninstall"}:
+        args = build_parser(spec).parse_args(["schedule", action])
+        assert args.action == action and callable(args.handler)
+        return
+    with pytest.raises(SystemExit) as exc:
+        run(spec, ["schedule", action])
+    assert exc.value.code == 2
+
+
+@pytest.mark.parametrize("exit_code", (0, 1))
+def test_claude_legacy_uninstall_delegates_to_shared_helper(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path, exit_code: int
+) -> None:
+    from memu.hosts import scheduling
+
+    monkeypatch.setattr(windows.platform, "system", lambda: "Windows")
+    calls: list[Layout] = []
+
+    def uninstall(spec: HostSpec, layout: Layout) -> int:
+        assert spec is CLAUDE
+        calls.append(layout)
+        return exit_code
+
+    monkeypatch.setattr(scheduling, "uninstall", uninstall)
+    assert run(CLAUDE, ["schedule", "uninstall", "--base-dir", str(tmp_path)]) == exit_code
+    assert len(calls) == 1 and calls[0].base == tmp_path
+
+
+@pytest.mark.parametrize("system", ("Linux",))
+def test_claude_legacy_uninstall_reports_unperformed_unix_cleanup(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str], system: str
+) -> None:
+    from memu.hosts import scheduling
+
+    monkeypatch.setattr(windows.platform, "system", lambda: system)
+
+    def unexpected(spec: HostSpec, layout: Layout) -> int:
+        pytest.fail("Unix cleanup must not invoke the Windows helper")
+
+    monkeypatch.setattr(scheduling, "uninstall", unexpected)
+    assert run(CLAUDE, ["schedule", "uninstall"]) == 1
+    assert "No scheduled tasks were inspected or removed" in capsys.readouterr().err

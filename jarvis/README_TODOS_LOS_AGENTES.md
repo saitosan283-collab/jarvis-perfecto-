@@ -26,8 +26,13 @@ no una operación financiera.
 
 ## Repositorios de referencia
 
-Se tomaron como referencia de arquitectura, límites y organización; no se
-copiaron repositorios completos ni se añadieron dependencias de terceros.
+Se tomaron como referencia de arquitectura, límites y organización. Las 28
+referencias están vendorizadas en `jarvis/vendor/`, con su origen, revisión y
+licencia documentados en cada `VENDOR.md`. Solo se excluyen `.git`,
+`node_modules`, `dist`, `build`, `.mp4` y `.zip`; `openSmith` contiene solo su
+`VENDOR.md` porque no tiene archivo `LICENSE`. Para Supermemory se usó el
+repositorio canónico `supermemoryai/supermemory`, ya que la URL listada abajo
+devuelve 404.
 
 ### Jefe y orquestación
 

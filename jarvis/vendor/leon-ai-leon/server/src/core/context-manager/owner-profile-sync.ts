@@ -1,0 +1,778 @@
+import { runTurnPhase, TurnPhase, type MaintenanceTaskResult } from '@/core/turn-lifecycle/observability/timing'
+import fs from 'node:fs'
+import path from 'node:path'
+import { Type } from '@sinclair/typebox'
+import { Value } from '@sinclair/typebox/value'
+
+import {
+  buildOwnerDocument,
+  getOwnerContextPath,
+  getOwnerProfilePath,
+  OWNER_PROFILE_SECTIONS,
+  normalizeOwnerProfile,
+  parseOwnerDocument,
+  readOwnerDocumentSync,
+  readOwnerProfileSync,
+  type OwnerProfile,
+  writeOwnerProfile
+} from '@/core/context-manager/owner-profile'
+import { LLMDuties, InferencePurpose } from '@/core/llm-manager/types'
+import { LogHelper } from '@/helpers/log-helper'
+import { buildOwnerTurnEvidence } from './owner-evidence'
+
+const OWNER_EDITS_SCHEMA = Type.Object({
+  changes: Type.Array(Type.Object({
+    section: Type.String({ enum: OWNER_PROFILE_SECTIONS.map(({ title }) => title) }),
+    facts: Type.Array(Type.String())
+  }, { additionalProperties: false }), { maxItems: OWNER_PROFILE_SECTIONS.length })
+}, { additionalProperties: false })
+const OWNER_DOCUMENT_TOKEN_BUDGET = 2_000
+const OWNER_DOCUMENT_UPDATE_TIMEOUT_MS = 30_000
+const OWNER_DOCUMENT_COMPACT_TIMEOUT_MS = 30_000
+const OWNER_DOCUMENT_VERIFY_TIMEOUT_MS = 15_000
+const OWNER_DOCUMENT_MAX_RETRIES = 1
+const OWNER_DOCUMENT_UPDATE_MIN_TOKENS = 4_096
+const OWNER_DOCUMENT_UPDATE_MAX_TOKENS = 16_384
+const OWNER_DOCUMENT_COMPACT_MAX_TOKENS = 4_096
+const OWNER_DOCUMENT_VERIFY_MAX_TOKENS = 1_024
+const OWNER_STATIC_FIELDS_MAX_TOKENS = 1_024
+const OWNER_DOCUMENT_OUTPUT_HEADROOM = 2
+const OWNER_TURN_MAX_ASSISTANT_CHARS = 600
+const OWNER_PROFILE_CURATION_RULES = [
+  'OWNER.md is a curated personal profile, not a transcript, task log, or machine inventory.',
+  'Keep durable identity, meaningful places, relationships, background, current career, explicit lasting preferences, and important personal dates.',
+  'Exclude credentials and secrets, temporary files and paths, file counts, tool output, debugging findings, vulnerability reports, market snapshots, and one-off task instructions.',
+  'Remove existing out-of-scope material and duplicates instead of preserving them as owner facts.',
+  'Do not turn a single task request into a lasting preference or infer personal facts from assistant text or tool output.',
+  'Keep ongoing personal projects distinct from current employment.',
+  'owner_current_city and owner_current_country describe the durable home residence, not a temporary stay, trip or future destination. Keep temporary current location in temporary memory; do not overwrite the home from travel evidence.'
+].join('\n')
+
+interface OwnerDocumentVerification {
+  safe: boolean
+  missingFacts: string[]
+  fields: OwnerStaticFields | null
+}
+
+export interface OwnerProfileSyncResult extends MaintenanceTaskResult {
+  profileChanged: boolean
+  contextChanged: boolean
+}
+
+enum OwnerProfileSyncReason {
+  RewriteFailed = 'rewrite-failed',
+  VerificationRejected = 'verification-rejected',
+  VerificationFailed = 'verification-failed',
+  ExtractionFailed = 'structured-extraction-failed',
+  DocumentChanged = 'document-changed'
+}
+
+type OwnerStaticFields = Pick<
+  OwnerProfile,
+  | 'owner_first_name'
+  | 'owner_last_name'
+  | 'owner_full_name'
+  | 'owner_birth_date'
+  | 'owner_current_city'
+  | 'owner_current_country'
+  | 'owner_nationality'
+  | 'owner_current_company'
+  | 'owner_current_role'
+>
+
+const OWNER_STATIC_FIELDS_SCHEMA = {
+  type: 'object',
+  properties: {
+    owner_first_name: { type: ['string', 'null'] },
+    owner_last_name: { type: ['string', 'null'] },
+    owner_full_name: { type: ['string', 'null'] },
+    owner_birth_date: { type: ['string', 'null'] },
+    owner_current_city: { type: ['string', 'null'] },
+    owner_current_country: { type: ['string', 'null'] },
+    owner_nationality: { type: ['string', 'null'] },
+    owner_current_company: { type: ['string', 'null'] },
+    owner_current_role: { type: ['string', 'null'] }
+  },
+  required: [
+    'owner_first_name',
+    'owner_last_name',
+    'owner_full_name',
+    'owner_birth_date',
+    'owner_current_city',
+    'owner_current_country',
+    'owner_nationality',
+    'owner_current_company',
+    'owner_current_role'
+  ],
+  additionalProperties: false
+} as const
+
+const OWNER_DOCUMENT_VERIFICATION_SCHEMA = {
+  type: 'object',
+  properties: {
+    fields: OWNER_STATIC_FIELDS_SCHEMA,
+    safe: { type: 'boolean' },
+    missingFacts: {
+      type: 'array',
+      items: { type: 'string' }
+    }
+  },
+  required: ['safe', 'missingFacts', 'fields'],
+  additionalProperties: false
+} as const
+
+function normalizeText(value: string): string {
+  return value.replace(/\s+/g, ' ').trim()
+}
+
+function truncateText(value: string, maxChars: number): string {
+  const normalized = normalizeText(value)
+  if (normalized.length <= maxChars) {
+    return normalized
+  }
+
+  return `${normalized.slice(0, maxChars - 3).trimEnd()}...`
+}
+
+function stripMarkdownFences(value: string): string {
+  return value
+    .trim()
+    .replace(/^```(?:markdown|md)?\s*\n?/i, '')
+    .replace(/\n?```\s*$/i, '')
+    .trim()
+}
+
+function estimateTokenCount(value: string): number {
+  return Math.ceil(value.length / 4)
+}
+
+/**
+ * Leave room to rewrite a large existing profile before attempting compaction.
+ */
+function getOwnerDocumentOutputBudget(document: string): number {
+  return Math.min(OWNER_DOCUMENT_UPDATE_MAX_TOKENS, Math.max(
+    OWNER_DOCUMENT_UPDATE_MIN_TOKENS,
+    estimateTokenCount(document) * OWNER_DOCUMENT_OUTPUT_HEADROOM
+  ))
+}
+
+function areOwnerProfilesEquivalent(
+  profileA: OwnerProfile,
+  profileB: OwnerProfile
+): boolean {
+  return JSON.stringify(normalizeOwnerProfile({
+    ...profileA,
+    updatedAt: null
+  })) === JSON.stringify(normalizeOwnerProfile({
+    ...profileB,
+    updatedAt: null
+  }))
+}
+
+function areOwnerDocumentProfilesEquivalent(
+  profileA: OwnerProfile,
+  profileB: OwnerProfile
+): boolean {
+  return JSON.stringify(normalizeOwnerProfile({
+    ...profileA,
+    updatedAt: null,
+    owner_first_name: null,
+    owner_last_name: null,
+    owner_full_name: null,
+    owner_birth_date: null,
+    owner_current_city: null,
+    owner_current_country: null,
+    owner_nationality: null,
+    owner_current_company: null,
+    owner_current_role: null
+  })) === JSON.stringify(normalizeOwnerProfile({
+    ...profileB,
+    updatedAt: null,
+    owner_first_name: null,
+    owner_last_name: null,
+    owner_full_name: null,
+    owner_birth_date: null,
+    owner_current_city: null,
+    owner_current_country: null,
+    owner_nationality: null,
+    owner_current_company: null,
+    owner_current_role: null
+  }))
+}
+
+function extractOwnerStaticFieldsFromOutput(output: unknown): OwnerStaticFields | null {
+  if (!output || typeof output !== 'object' || Array.isArray(output)) {
+    return null
+  }
+
+  const raw = output as Record<string, unknown>
+  if (!OWNER_STATIC_FIELDS_SCHEMA.required.every((field) =>
+    raw[field] === null || typeof raw[field] === 'string'
+  )) {
+    return null
+  }
+  const normalized = normalizeOwnerProfile({
+    owner_first_name: raw['owner_first_name'],
+    owner_last_name: raw['owner_last_name'],
+    owner_full_name: raw['owner_full_name'],
+    owner_birth_date: raw['owner_birth_date'],
+    owner_current_city: raw['owner_current_city'],
+    owner_current_country: raw['owner_current_country'],
+    owner_nationality: raw['owner_nationality'],
+    owner_current_company: raw['owner_current_company'],
+    owner_current_role: raw['owner_current_role']
+  })
+
+  return {
+    owner_first_name: normalized.owner_first_name,
+    owner_last_name: normalized.owner_last_name,
+    owner_full_name: normalized.owner_full_name,
+    owner_birth_date: normalized.owner_birth_date,
+    owner_current_city: normalized.owner_current_city,
+    owner_current_country: normalized.owner_current_country,
+    owner_nationality: normalized.owner_nationality,
+    owner_current_company: normalized.owner_current_company,
+    owner_current_role: normalized.owner_current_role
+  }
+}
+
+function parseOwnerDocumentCandidate(value: unknown): OwnerProfile | null {
+  if (typeof value !== 'string') {
+    return null
+  }
+
+  const cleaned = stripMarkdownFences(value)
+  if (!cleaned) {
+    return null
+  }
+
+  // A truncated response can contain valid bullets while missing whole sections.
+  // Empty sections are valid, including when the owner explicitly removes facts.
+  const headings = cleaned.split('\n').map((line) => line.trim())
+    .filter((line) => line.startsWith('#'))
+  const expectedHeadings = [
+    '# OWNER',
+    ...OWNER_PROFILE_SECTIONS.map((section) => `## ${section.title}`),
+    '## To Learn'
+  ]
+  if (JSON.stringify(headings) !== JSON.stringify(expectedHeadings)) {
+    return null
+  }
+
+  return parseOwnerDocument(cleaned)
+}
+
+async function promptForOwnerDocument(
+  phase: TurnPhase,
+  prompt: string,
+  systemPrompt: string,
+  maxTokens: number,
+  timeout: number,
+  data?: Record<string, unknown>
+): Promise<unknown> {
+  const { LLM_PROVIDER } = await import('@/core')
+  // Some compatible providers support JSON mode but do not enforce its schema.
+  // Ground the exact field names in the prompt as well as the request metadata.
+  const groundedPrompt = data
+    ? `${prompt}\n\nRequired JSON schema (include every required field):\n${JSON.stringify(data)}`
+    : prompt
+  const completion = await runTurnPhase(phase, () => LLM_PROVIDER.prompt(groundedPrompt, {
+    dutyType: LLMDuties.Inference,
+    usagePurpose: InferencePurpose.OwnerProfile,
+    systemPrompt,
+    timeout,
+    maxRetries: OWNER_DOCUMENT_MAX_RETRIES,
+    maxTokens,
+    trackProviderErrors: false,
+    // These bounded editing/extraction calls need their output budget for data.
+    disableThinking: true,
+    ...(data ? { data } : {})
+  }))
+
+  return completion?.output
+}
+
+async function repairOwnerDocumentCandidate(
+  currentDocument: string,
+  candidate: string,
+  userMessage = '',
+  verificationIssues: string[] = []
+): Promise<string | null> {
+  const prompt = [
+    'Rewrite this into a valid OWNER.md document.',
+    'Keep the exact top-level structure:',
+    '> manifest',
+    '# OWNER',
+    '- Profile updated at: ...',
+    '- Filled sections: ...',
+    '## Identity',
+    '## Home & Important Places',
+    '## Family & Relationships',
+    '## Background',
+    '## Preferences',
+    '## Work & Career',
+    '## Interaction Preferences',
+    '## Important Dates',
+    '## To Learn',
+    OWNER_PROFILE_CURATION_RULES,
+    'Leave empty sections blank or preserve their exact placeholder lines. Preserve explicit owner corrections and deletions.',
+    verificationIssues.length > 0
+      ? `Resolve these review issues using the current document and owner message as evidence: ${JSON.stringify(verificationIssues)}`
+      : '',
+    `Latest owner message: ${userMessage}`,
+    'No code fences. Markdown only.',
+    '',
+    'Current OWNER.md:',
+    currentDocument,
+    '',
+    'Draft to repair:',
+    candidate
+  ].join('\n')
+
+  try {
+    const output = await promptForOwnerDocument(
+      TurnPhase.OwnerRepair,
+      prompt,
+      'Repair an OWNER.md markdown document without dropping durable owner facts.',
+      getOwnerDocumentOutputBudget(currentDocument),
+      OWNER_DOCUMENT_UPDATE_TIMEOUT_MS
+    )
+
+    return typeof output === 'string' ? stripMarkdownFences(output) : null
+  } catch {
+    return null
+  }
+}
+
+// The model edits facts only. Leon owns the document structure, derived
+// metadata and unchanged sections, even when the profile is large.
+async function editOwnerSections(
+  currentDocument: string,
+  userMessage: string,
+  assistantMessage: string
+): Promise<OwnerProfile | null> {
+  const prompt = [
+    OWNER_PROFILE_CURATION_RULES,
+    'Return only changed sections. For each, give the complete replacement list of facts, one fact per string, most important first.',
+    'Keep unrelated valid facts. Merge equivalent facts. Use an empty list only to clear a section.',
+    assistantMessage
+      ? 'Return no changes if the turn and profile curation require none.'
+      : 'Return no changes unless the owner discloses, corrects or removes a durable profile fact.',
+    'Current owner facts:',
+    getOwnerFactsBySection(currentDocument),
+    'Latest turn:',
+    JSON.stringify(buildOwnerTurnEvidence(userMessage, assistantMessage))
+  ].join('\n')
+
+  try {
+    const output = await promptForOwnerDocument(
+      TurnPhase.OwnerRewrite,
+      prompt,
+      'Maintain a compact durable owner profile for Leon.',
+      getOwnerDocumentOutputBudget(currentDocument),
+      OWNER_DOCUMENT_UPDATE_TIMEOUT_MS,
+      OWNER_EDITS_SCHEMA
+    )
+    if (!Value.Check(OWNER_EDITS_SCHEMA, output)) {
+      return null
+    }
+
+    const profile = parseOwnerDocument(currentDocument)
+    const changed = new Set<string>()
+    for (const { section, facts } of output.changes) {
+      const target = OWNER_PROFILE_SECTIONS.find(({ title }) => title === section)
+      // Reject ambiguous replacements as a unit. A blank fact must never
+      // normalize to an instruction to clear an existing section.
+      if (!target || changed.has(section) ||
+          facts.some((fact) => !fact.trim() || fact.trim() === target.emptyLine)) {
+        return null
+      }
+
+      changed.add(section)
+      profile[target.key] = facts
+    }
+
+    return normalizeOwnerProfile(profile)
+  } catch {
+    return null
+  }
+}
+
+async function compactOwnerDocument(
+  document: string,
+  missingFacts: string[] = []
+): Promise<OwnerProfile | null> {
+  const prompt = [
+    `Compact this OWNER.md document to approximately ${OWNER_DOCUMENT_TOKEN_BUDGET} tokens or less.`,
+    OWNER_PROFILE_CURATION_RULES,
+    'Preserve all valid in-scope facts. Combine, tighten, reorder, or rewrite lines without weakening them.',
+    'Keep the same top-level structure and section order.',
+    'Keep the most important current fact first within each section when possible.',
+    'The manifest one-liner should prioritize: full name, home/location, birth date, current work/career, then family and other durable facts.',
+    missingFacts.length > 0
+      ? `These facts were at risk in a prior compaction attempt and must still be present: ${missingFacts.join('; ')}`
+      : '',
+    'No code fences. Markdown only.',
+    '',
+    'Current OWNER.md:',
+    document
+  ].filter(Boolean).join('\n')
+
+  try {
+    const output = await promptForOwnerDocument(
+      TurnPhase.OwnerCompaction,
+      prompt,
+      'Compact OWNER.md without losing durable owner facts.',
+      OWNER_DOCUMENT_COMPACT_MAX_TOKENS,
+      OWNER_DOCUMENT_COMPACT_TIMEOUT_MS
+    )
+
+    const parsedProfile = parseOwnerDocumentCandidate(output)
+    if (parsedProfile) {
+      return parsedProfile
+    }
+
+    if (typeof output === 'string') {
+      const repaired = await repairOwnerDocumentCandidate(document, output)
+      if (repaired) {
+        return parseOwnerDocumentCandidate(repaired)
+      }
+    }
+  } catch {
+    return null
+  }
+
+  return null
+}
+
+/**
+ * Serialize editable owner facts. The manifest, gap list and counts are generated
+ * from these sections and repeat their contents by design.
+ */
+function getOwnerFactsBySection(document: string): string {
+  const profile = parseOwnerDocument(document)
+
+  return JSON.stringify(Object.fromEntries(
+    OWNER_PROFILE_SECTIONS.map(({ key, title }) => [title, profile[key]])
+  ))
+}
+
+async function verifyOwnerDocumentPreservesFacts(
+  previousDocument: string,
+  nextDocument: string,
+  userMessage = '',
+  assistantMessage = ''
+): Promise<OwnerDocumentVerification | null> {
+  const prompt = [
+    'Compare the original and revised owner facts, grouped by profile section.',
+    OWNER_PROFILE_CURATION_RULES,
+    'Verify that the revision preserves valid in-scope facts, applies the latest owner corrections/removals, and introduces no unsupported facts.',
+    'Explicit owner corrections and removals override the original document. Do not require superseded claims or removed facts to remain.',
+    'Removing out-of-scope material or duplicate facts is safe and desirable.',
+    'A fact is preserved if it is still present explicitly or is clearly merged into an equivalent stronger line.',
+    'Set safe=false for unexplained loss of valid facts, missed owner corrections, unsupported additions, or retained/new out-of-scope content. List the issues in missingFacts.',
+    `Latest turn: ${JSON.stringify(buildOwnerTurnEvidence(userMessage, assistantMessage))}`,
+    'In fields, extract the stable profile cache from the revised facts alone. Use null for missing, unclear, inferred or superseded fields. Exclude past employment and temporary stays.',
+    'JSON only.',
+    '',
+    'Original owner facts:',
+    getOwnerFactsBySection(previousDocument),
+    '',
+    'Revised owner facts:',
+    getOwnerFactsBySection(nextDocument)
+  ].join('\n')
+
+  try {
+    const output = await promptForOwnerDocument(
+      TurnPhase.OwnerVerification,
+      prompt,
+      'Verify owner profile curation and corrections against the original document and latest owner message.',
+      OWNER_DOCUMENT_VERIFY_MAX_TOKENS + OWNER_STATIC_FIELDS_MAX_TOKENS,
+      OWNER_DOCUMENT_VERIFY_TIMEOUT_MS,
+      OWNER_DOCUMENT_VERIFICATION_SCHEMA
+    )
+
+    if (output && typeof output === 'object' && !Array.isArray(output)) {
+      const raw = output as Record<string, unknown>
+      if (typeof raw['safe'] !== 'boolean' || !Array.isArray(raw['missingFacts']) ||
+          !raw['missingFacts'].every((item) => typeof item === 'string')) {
+        return null
+      }
+      return {
+        fields: extractOwnerStaticFieldsFromOutput(raw['fields']),
+        safe: raw['safe'] === true && raw['missingFacts'].length === 0,
+        missingFacts: raw['missingFacts'].map(normalizeText).filter(Boolean)
+      }
+    }
+  } catch {
+    return null
+  }
+
+  return null
+}
+
+async function extractOwnerStaticFields(
+  ownerDocument: string
+): Promise<OwnerStaticFields | null> {
+  const prompt = [
+    'Extract only these stable owner cache fields from OWNER.md.',
+    'Use null when a field is missing, unclear, inferred, or no longer current.',
+    'For current company and current role, only return values that are still current now, not past employment.',
+    'Use the document as the only source of truth. Personal projects are not employers unless explicitly described as employment.',
+    'JSON only.',
+    '',
+    'OWNER.md:',
+    ownerDocument
+  ].join('\n')
+
+  try {
+    const output = await promptForOwnerDocument(
+      TurnPhase.OwnerExtraction,
+      prompt,
+      'Extract a tiny stable owner cache from OWNER.md without guessing.',
+      OWNER_STATIC_FIELDS_MAX_TOKENS,
+      OWNER_DOCUMENT_VERIFY_TIMEOUT_MS,
+      OWNER_STATIC_FIELDS_SCHEMA
+    )
+
+    return extractOwnerStaticFieldsFromOutput(output)
+  } catch {
+    return null
+  }
+}
+
+async function writeOwnerArtifacts(
+  profile: OwnerProfile,
+  expectedDocument: string,
+  verifiedFields: OwnerStaticFields | null,
+  signal?: AbortSignal
+): Promise<OwnerProfileSyncResult> {
+  const currentProfile = readOwnerProfileSync()
+  const normalizedProfile = normalizeOwnerProfile(profile)
+  const currentDocument = readOwnerDocumentSync().trimEnd()
+  const currentDocumentProfile = parseOwnerDocument(currentDocument)
+  const updatedAt = new Date().toISOString()
+  const nextDocumentDraft = buildOwnerDocument({
+    ...normalizedProfile,
+    updatedAt
+  })
+  const extractedStaticFields = verifiedFields ?? await extractOwnerStaticFields(
+    nextDocumentDraft
+  )
+  if (!extractedStaticFields) {
+    LogHelper.error('Owner profile sync: structured extraction failed; neither artifact was updated')
+    return { profileChanged: false, contextChanged: false, outcome: 'failed', reason: OwnerProfileSyncReason.ExtractionFailed }
+  }
+  signal?.throwIfAborted()
+  // A profile update must not overwrite a manual edit or another completed turn.
+  if (readOwnerDocumentSync().trimEnd() !== expectedDocument.trimEnd()) {
+    LogHelper.error('Owner profile sync: document changed during generation; update discarded')
+    return { profileChanged: false, contextChanged: false, outcome: 'skipped', reason: OwnerProfileSyncReason.DocumentChanged }
+  }
+  const nextProfile = normalizeOwnerProfile({
+    ...normalizedProfile,
+    ...extractedStaticFields,
+    updatedAt
+  })
+  const profilesEqual = areOwnerProfilesEquivalent(currentProfile, nextProfile)
+  const nextDocument = buildOwnerDocument(nextProfile)
+  const documentProfilesEqual = areOwnerDocumentProfilesEquivalent(
+    currentDocumentProfile,
+    nextProfile
+  )
+  const contextChanged =
+    !documentProfilesEqual ||
+    currentDocument.split('\n')[0] !== nextDocument.split('\n')[0] ||
+    !fs.existsSync(getOwnerContextPath())
+  const profileChanged = !profilesEqual || !fs.existsSync(getOwnerProfilePath())
+
+  if (!profileChanged && !contextChanged) {
+    LogHelper.debug('Owner profile sync: no changes')
+    return {
+      outcome: 'skipped',
+      profileChanged: false,
+      contextChanged: false
+    }
+  }
+
+  await persistOwnerProfile(nextProfile, contextChanged ? nextDocument : undefined)
+  return {
+    outcome: 'completed',
+    profileChanged,
+    contextChanged
+  }
+}
+
+/** Keep the curated document, structured fields and prompt cache in sync. */
+export async function persistOwnerProfile(nextProfile: OwnerProfile, nextDocument?: string): Promise<void> {
+  if (nextDocument !== undefined) {
+    const ownerContextPath = getOwnerContextPath()
+
+    await fs.promises.mkdir(path.dirname(ownerContextPath), { recursive: true })
+    await fs.promises.writeFile(ownerContextPath, `${nextDocument}\n`, 'utf8')
+  }
+  await writeOwnerProfile(nextProfile)
+  const { CONTEXT_MANAGER, PERSONA } = await import('@/core')
+  CONTEXT_MANAGER.refreshOwnerContext()
+  PERSONA.refreshContextInfo()
+  LogHelper.info('Owner profile sync: OWNER.md and structured profile synchronized')
+}
+
+/**
+ * Curate owner facts from a disclosure and publish matching profile artifacts.
+ */
+export async function syncOwnerProfileFromTurn(
+  userMessage: string,
+  assistantMessage = '',
+  signal?: AbortSignal
+): Promise<OwnerProfileSyncResult> {
+  const normalizedUserMessage = userMessage.trim()
+  const normalizedAssistantMessage = truncateText(
+    assistantMessage,
+    OWNER_TURN_MAX_ASSISTANT_CHARS
+  )
+
+  if (!normalizedUserMessage) {
+    return {
+      outcome: 'skipped',
+      profileChanged: false,
+      contextChanged: false
+    }
+  }
+
+  const currentProfile = readOwnerProfileSync()
+  const currentDocument = readOwnerDocumentSync().trimEnd()
+  const updatedProfile = await editOwnerSections(
+    currentDocument,
+    normalizedUserMessage,
+    normalizedAssistantMessage
+  )
+
+  if (!updatedProfile) {
+    LogHelper.error('Owner profile sync: invalid or incomplete section edits')
+    return {
+      outcome: 'failed',
+      reason: OwnerProfileSyncReason.RewriteFailed,
+      profileChanged: false,
+      contextChanged: false
+    }
+  }
+
+  if (areOwnerDocumentProfilesEquivalent(currentProfile, updatedProfile)) {
+    return { outcome: 'skipped', profileChanged: false, contextChanged: false }
+  }
+
+  // Use fields from the verifier of the exact document being published.
+  // A rejected draft must never contribute values to the profile cache.
+  let finalProfile = updatedProfile
+  let finalDocument = buildOwnerDocument({
+    ...updatedProfile,
+    updatedAt: currentProfile.updatedAt
+  })
+
+  // Replacing a fact or adding unsupported content need not change the bullet count.
+  let verification = await verifyOwnerDocumentPreservesFacts(
+    currentDocument,
+    finalDocument,
+    normalizedUserMessage,
+    normalizedAssistantMessage
+  )
+  // Give the writer one correction when the verifier identifies specific issues.
+  if (verification && !verification.safe && verification.missingFacts.length > 0) {
+    const repaired = await repairOwnerDocumentCandidate(
+      currentDocument,
+      finalDocument,
+      normalizedUserMessage,
+      verification.missingFacts
+    )
+    const correctedProfile = parseOwnerDocumentCandidate(repaired)
+
+    if (correctedProfile) {
+      finalProfile = correctedProfile
+      finalDocument = buildOwnerDocument({
+        ...correctedProfile,
+        updatedAt: currentProfile.updatedAt
+      })
+      verification = await verifyOwnerDocumentPreservesFacts(
+        currentDocument,
+        finalDocument,
+        normalizedUserMessage,
+        normalizedAssistantMessage
+      )
+    }
+  }
+
+  if (!verification?.safe) {
+    // The maintenance queue reports rejected drafts with a reason and issue count.
+    if (!verification) {
+      LogHelper.error('Owner profile sync: revision verification failed or returned invalid output')
+    }
+
+    return {
+      outcome: verification ? 'rejected' : 'failed',
+      reason: verification ? OwnerProfileSyncReason.VerificationRejected : OwnerProfileSyncReason.VerificationFailed,
+      ...(verification ? { issueCount: verification.missingFacts.length } : {}),
+      profileChanged: false,
+      contextChanged: false
+    }
+  }
+
+  let verifiedFields = verification.fields
+
+  if (estimateTokenCount(finalDocument) > OWNER_DOCUMENT_TOKEN_BUDGET) {
+    const compactedProfile = await compactOwnerDocument(
+      finalDocument
+    )
+    if (compactedProfile) {
+      const compactedDocument = buildOwnerDocument({
+        ...compactedProfile,
+        updatedAt: currentProfile.updatedAt
+      })
+      let verification = await verifyOwnerDocumentPreservesFacts(
+        finalDocument,
+        compactedDocument
+      )
+
+      if (!verification?.safe) {
+        const retriedCompaction = await compactOwnerDocument(
+          finalDocument,
+          verification?.missingFacts || []
+        )
+        if (retriedCompaction) {
+          const retriedDocument = buildOwnerDocument({
+            ...retriedCompaction,
+            updatedAt: currentProfile.updatedAt
+          })
+          verification = await verifyOwnerDocumentPreservesFacts(
+            finalDocument,
+            retriedDocument
+          )
+
+          if (verification?.safe) {
+            verifiedFields = verification.fields
+            finalProfile = retriedCompaction
+            finalDocument = retriedDocument
+          }
+        }
+      } else {
+        verifiedFields = verification.fields
+        finalProfile = compactedProfile
+        finalDocument = compactedDocument
+      }
+    }
+    if (estimateTokenCount(finalDocument) > OWNER_DOCUMENT_TOKEN_BUDGET) {
+      LogHelper.warning('Owner profile sync: compaction did not reach the target size; preserving the verified revision')
+    }
+  }
+
+  if (areOwnerProfilesEquivalent(currentProfile, finalProfile)) {
+    LogHelper.debug('Owner profile sync: no changes')
+    return {
+      outcome: 'skipped',
+      profileChanged: false,
+      contextChanged: false
+    }
+  }
+
+  return writeOwnerArtifacts(finalProfile, currentDocument, verifiedFields, signal)
+}

@@ -1,0 +1,71 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill.json",
+  "name": "Akinator",
+  "icon_name": "magic-line",
+  "bridge": "python",
+  "version": "2.0.1",
+  "description": "Play a guessing game where Akinator tries to identify who or what you have in mind.",
+  "distribution": "built-in",
+  "maintenance": "official",
+  "maintainers": [
+    {
+      "name": "Louis Grenard",
+      "email": "louis@getleon.ai",
+      "github": "louistiti",
+      "discord": {
+        "username": "louistiti",
+        "id": "86842425233936384"
+      }
+    }
+  ],
+  "author": {
+    "name": "Louis Grenard",
+    "email": "louis@getleon.ai",
+    "url": "https://github.com/louistiti",
+    "github": "louistiti",
+    "discord": {
+      "username": "louistiti",
+      "id": "86842425233936384"
+    }
+  },
+  "actions": {
+    "start_game": {
+      "type": "logic",
+      "description": "Start an Akinator round with a theme.",
+      "parameters": {
+        "thematic": {
+          "type": "string",
+          "enum": ["characters", "objects", "animals"],
+          "description": "Theme for the round."
+        }
+      }
+    },
+    "restart_game": {
+      "type": "logic",
+      "description": "Restart Akinator with the same theme."
+    },
+    "guess": {
+      "type": "logic",
+      "description": "Answer Akinator’s question to continue the round.",
+      "parameters": {
+        "answer": {
+          "type": "string",
+          "enum": ["yes", "no", "dont_know", "probably", "probably_not"],
+          "description": "The owner’s answer."
+        }
+      },
+      "is_loop": true
+    },
+    "retry": {
+      "type": "logic",
+      "description": "Confirm whether the owner wants another Akinator round.",
+      "parameters": {
+        "confirmation": {
+          "type": "boolean",
+          "description": "Whether the owner wants to immediately play another round."
+        }
+      },
+      "is_loop": true
+    }
+  }
+}

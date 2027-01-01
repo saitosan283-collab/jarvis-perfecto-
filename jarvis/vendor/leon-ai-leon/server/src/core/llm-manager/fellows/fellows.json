@@ -1,0 +1,535 @@
+[
+  {
+    "id": "codex",
+    "label": "Codex",
+    "directory": ".codex",
+    "directoryEnv": "CODEX_HOME",
+    "files": [
+      [
+        "auth.json",
+        "json"
+      ],
+      [
+        "config.toml",
+        "toml"
+      ]
+    ],
+    "messageHistory": "history.jsonl",
+    "sessions": "sessions/*/*/*/rollout-*.jsonl",
+    "upstream": "openai/codex",
+    "sources": [
+      "codex-rs/utils/home-dir/src/lib.rs",
+      "codex-rs/login/src/auth/storage.rs",
+      "docs/config.md",
+      "codex-rs/message-history/src/lib.rs",
+      "codex-rs/rollout/src/recorder.rs",
+      "codex-rs/protocol/src/protocol.rs",
+      "codex-rs/protocol/src/memory_version.rs",
+      "codex-rs/memories/write/templates/memories/consolidation_v2.md",
+      "codex-rs/memories/write/templates/memories/consolidation.md"
+    ],
+    "checks": [
+      {
+        "source": 0,
+        "field": "directory"
+      },
+      {
+        "source": 0,
+        "field": "directoryEnv"
+      },
+      {
+        "source": 1,
+        "field": "files.0.0"
+      },
+      {
+        "source": 2,
+        "field": "files.1.0"
+      },
+      {
+        "source": 3,
+        "field": "messageHistory",
+        "markers": [
+          "pub session_id: String",
+          "pub text: String"
+        ]
+      },
+      {
+        "source": 4,
+        "field": "sessions",
+        "markers": [
+          "sessions/YYYY/MM/DD"
+        ]
+      },
+      {
+        "source": 5,
+        "field": "sessions",
+        "value": "UserMessage(UserMessageEvent)",
+        "markers": [
+          "pub message: String"
+        ]
+      },
+      {
+        "source": 6,
+        "field": "personalNotes.0",
+        "dirname": true,
+        "template": "\"{value}\""
+      },
+      {
+        "source": 7,
+        "field": "personalNotes.0",
+        "basename": true,
+        "markers": [
+          "## User Profile",
+          "## User preferences"
+        ]
+      },
+      {
+        "source": 6,
+        "field": "personalNotes.1",
+        "dirname": true,
+        "template": "\"{value}\""
+      },
+      {
+        "source": 8,
+        "field": "personalNotes.1",
+        "basename": true,
+        "markers": [
+          "## User Profile",
+          "## User preferences"
+        ]
+      }
+    ],
+    "personalNotes": [
+      "memories_v2/memory_summary.md",
+      "memories/memory_summary.md"
+    ]
+  },
+  {
+    "id": "claude-code",
+    "label": "Claude Code",
+    "directory": ".claude",
+    "directoryEnv": "CLAUDE_CONFIG_DIR",
+    "files": [
+      [
+        ".credentials.json",
+        "json"
+      ],
+      [
+        "settings.json",
+        "json"
+      ]
+    ],
+    "upstream": "anthropics/claude-code",
+    "sources": [],
+    "documentation": "https://code.claude.com/docs/en/settings",
+    "checks": [
+      {
+        "field": "directory",
+        "template": "~/{value}"
+      },
+      {
+        "field": "directoryEnv"
+      },
+      {
+        "field": "files.1.0"
+      },
+      {
+        "documentation": "https://code.claude.com/docs/en/memory.md",
+        "field": "personalNotes.0",
+        "markers": [
+          "autoMemoryDirectory",
+          "MEMORY.md",
+          "projects/<project>/memory/"
+        ]
+      },
+      {
+        "documentation": "https://code.claude.com/docs/en/sessions.md",
+        "field": "sessions",
+        "markers": [
+          "projects/<project>/<session-id>.jsonl"
+        ]
+      }
+    ],
+    "unverified": "The credential filename is not documented in the public repository. Claude Code auth status also covers OS keychains.",
+    "personalNotes": [
+      "projects/*/memory/*.md"
+    ],
+    "sessions": "projects/*/*.jsonl"
+  },
+  {
+    "id": "opencode",
+    "label": "OpenCode",
+    "directory": "opencode",
+    "directoryEnv": "",
+    "files": [
+      [
+        "auth.json",
+        "json"
+      ]
+    ],
+    "root": "data",
+    "configFiles": [
+      [
+        "opencode.json",
+        "jsonc"
+      ],
+      [
+        "opencode.jsonc",
+        "jsonc"
+      ],
+      [
+        "config.json",
+        "jsonc"
+      ]
+    ],
+    "messageHistory": "opencode.db",
+    "upstream": "anomalyco/opencode",
+    "sources": [
+      "packages/util/src/global.ts",
+      "packages/core/src/database/database.ts",
+      "packages/core/src/config/discovery.ts",
+      "packages/cli/src/database-path.ts",
+      "packages/core/src/session/sql.ts",
+      "packages/core/src/session/search-index.ts"
+    ],
+    "checks": [
+      {
+        "source": 0,
+        "field": "directory"
+      },
+      {
+        "source": 1,
+        "field": "files.0.0"
+      },
+      {
+        "source": 2,
+        "field": "configFiles.0.0"
+      },
+      {
+        "source": 2,
+        "field": "configFiles.1.0"
+      },
+      {
+        "field": "configFiles.2.0",
+        "unverified": true
+      },
+      {
+        "source": 3,
+        "field": "messageHistory"
+      },
+      {
+        "source": 4,
+        "field": "messageHistory",
+        "value": "\"session_message\"",
+        "markers": [
+          "type: text(",
+          "data: text(",
+          "session_message_time_created_idx"
+        ]
+      },
+      {
+        "source": 5,
+        "field": "messageHistory",
+        "value": "FROM session_message AS m",
+        "markers": [
+          "m.type = 'user'",
+          "json_extract(m.data, '$.text')"
+        ]
+      }
+    ],
+    "unverified": "Leon also supports legacy config.json and message/part tables absent from current OpenCode discovery and session schemas."
+  },
+  {
+    "id": "pi",
+    "label": "Pi",
+    "directory": ".pi/agent",
+    "directoryEnv": "PI_CODING_AGENT_DIR",
+    "files": [
+      [
+        "auth.json",
+        "json"
+      ],
+      [
+        "settings.json",
+        "json"
+      ],
+      [
+        "models.json",
+        "json"
+      ]
+    ],
+    "messageHistory": "sessions/*/*.jsonl",
+    "upstream": "earendil-works/pi",
+    "sources": [
+      "packages/coding-agent/docs/configuration.md",
+      "packages/coding-agent/src/core/session-manager.ts",
+      "packages/coding-agent/docs/sessions.md"
+    ],
+    "checks": [
+      {
+        "source": 0,
+        "field": "directory"
+      },
+      {
+        "source": 0,
+        "field": "directoryEnv"
+      },
+      {
+        "source": 0,
+        "field": "files.0.0"
+      },
+      {
+        "source": 0,
+        "field": "files.1.0"
+      },
+      {
+        "source": 0,
+        "field": "files.2.0"
+      },
+      {
+        "source": 1,
+        "field": "messageHistory",
+        "markers": [
+          "type: \"message\"",
+          "message.role === \"user\""
+        ]
+      },
+      {
+        "source": 2,
+        "field": "sessionDirectoryEnv"
+      },
+      {
+        "source": 2,
+        "field": "sessionDirectorySetting"
+      },
+      {
+        "field": "personalNotes.0",
+        "unverified": true
+      }
+    ],
+    "personalNotes": [
+      "memory/MEMORY.md"
+    ],
+    "unverified": "The optional memory/MEMORY.md file is not part of Pi’s documented session storage.",
+    "sessionDirectoryEnv": "PI_CODING_AGENT_SESSION_DIR",
+    "sessionDirectorySetting": "sessionDir"
+  },
+  {
+    "id": "hermes",
+    "label": "Hermes Agent",
+    "directory": ".hermes",
+    "directoryEnv": "HERMES_HOME",
+    "files": [
+      [
+        "config.yaml",
+        "yaml"
+      ],
+      [
+        ".env",
+        "dotenv"
+      ],
+      [
+        "auth.json",
+        "json"
+      ]
+    ],
+    "messageHistory": "state.db",
+    "upstream": "NousResearch/hermes-agent",
+    "sources": [
+      "apps/docs/content/en/user-guide/configuration.mdx",
+      "apps/docs/content/en/user-guide/features/memory.md",
+      "persistence/sqlite/_schema_ddl.py"
+    ],
+    "checks": [
+      {
+        "source": 0,
+        "field": "directory"
+      },
+      {
+        "source": 0,
+        "field": "directoryEnv"
+      },
+      {
+        "source": 0,
+        "field": "files.0.0"
+      },
+      {
+        "source": 0,
+        "field": "files.1.0"
+      },
+      {
+        "source": 0,
+        "field": "files.2.0"
+      },
+      {
+        "source": 1,
+        "field": "personalNotes.0"
+      },
+      {
+        "source": 0,
+        "field": "messageHistory"
+      },
+      {
+        "source": 2,
+        "field": "messageHistory",
+        "value": "CREATE TABLE IF NOT EXISTS messages (",
+        "markers": [
+          "CREATE TABLE IF NOT EXISTS sessions (",
+          "session_id TEXT",
+          "role TEXT",
+          "content TEXT",
+          "parent_session_id TEXT",
+          "source TEXT",
+          "chat_type TEXT",
+          "active INTEGER",
+          "_compressed_summary INTEGER",
+          "observed INTEGER"
+        ]
+      }
+    ],
+    "personalNotes": [
+      "memories/USER.md"
+    ]
+  },
+  {
+    "id": "openclaw",
+    "label": "OpenClaw",
+    "directory": ".openclaw",
+    "directoryEnv": "OPENCLAW_STATE_DIR",
+    "files": [
+      [
+        "openclaw.json",
+        "jsonc"
+      ],
+      [
+        ".env",
+        "dotenv"
+      ]
+    ],
+    "upstream": "openclaw/openclaw",
+    "sources": [
+      "docs/concepts/oauth.md",
+      "docs/gateway/configuration.md",
+      "src/agents/auth-profiles/sqlite-json.ts",
+      "docs/concepts/agent-workspace.md"
+    ],
+    "accountStores": {
+      "shared": "state/openclaw.sqlite",
+      "agent": "agents/<agentId>/agent/openclaw-agent.sqlite",
+      "legacy": "auth-profiles.json"
+    },
+    "checks": [
+      {
+        "source": 1,
+        "field": "directory",
+        "template": "~/{value}"
+      },
+      {
+        "source": 0,
+        "field": "directoryEnv"
+      },
+      {
+        "source": 1,
+        "field": "files.0.0"
+      },
+      {
+        "source": 0,
+        "field": "accountStores.shared"
+      },
+      {
+        "source": 0,
+        "field": "accountStores.agent"
+      },
+      {
+        "source": 2,
+        "value": "auth_profile_store"
+      },
+      {
+        "source": 2,
+        "value": "store_json"
+      },
+      {
+        "source": 2,
+        "value": "authProfiles.store"
+      },
+      {
+        "source": 3,
+        "field": "personalNotes.0",
+        "basename": true
+      },
+      {
+        "source": 3,
+        "field": "personalNotes.0",
+        "dirname": true,
+        "template": "~/.openclaw/{value}"
+      }
+    ],
+    "personalNotes": [
+      "workspace/USER.md"
+    ]
+  },
+  {
+    "id": "t3-code",
+    "label": "T3 Code",
+    "directory": ".t3",
+    "directoryEnv": "T3CODE_HOME",
+    "files": [
+      [
+        "userdata/settings.json",
+        "json"
+      ]
+    ],
+    "messageHistory": "userdata/statev2.sqlite",
+    "upstream": "pingdotgg/t3code",
+    "sources": [
+      "apps/server/src/os-jank.ts",
+      "apps/server/src/cli/config.ts",
+      "apps/server/src/config.ts",
+      "docs/user/providers-claude.md",
+      "apps/server/src/orchestration-v2/ProjectionStore.ts"
+    ],
+    "checks": [
+      {
+        "source": 0,
+        "field": "directory"
+      },
+      {
+        "source": 1,
+        "field": "directoryEnv"
+      },
+      {
+        "source": 2,
+        "field": "files.0.0",
+        "basename": true
+      },
+      {
+        "source": 2,
+        "field": "files.0.0",
+        "dirname": true
+      },
+      {
+        "source": 2,
+        "field": "messageHistory",
+        "basename": true
+      },
+      {
+        "source": 2,
+        "field": "messageHistory",
+        "dirname": true
+      },
+      {
+        "source": 4,
+        "field": "messageHistory",
+        "value": "orchestration_v2_projection_messages",
+        "markers": [
+          "orchestration_v2_projection_threads",
+          "thread_id",
+          "role = 'user'",
+          "streaming = 0",
+          "deleted_at IS NULL",
+          "json_extract(payload_json, '$.text')"
+        ]
+      }
+    ]
+  }
+]

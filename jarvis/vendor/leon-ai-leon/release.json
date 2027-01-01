@@ -1,0 +1,31 @@
+{
+  "schemaVersion": 1,
+  "version": "2.0.0-alpha.0.44",
+  "date": "2026-12-28",
+  "desktop": {
+    "minimumServerVersion": "2.0.0-alpha.0.34"
+  },
+  "title": "Point me to files and folders with @",
+  "summary": [
+    "Type `@` and part of a file or folder name while writing to me. Pick a match and press **Tab** to insert its path. You can keep typing or add another reference before you send your message.",
+    "On Desktop, I’ll stay available when you close the window. You can reopen it, check my logs or restart the Leon server from the system tray or macOS menu bar."
+  ],
+  "changes": {
+    "new": [
+      "**Added file and folder search to the message box.** You can find matches in your home directory and attached workspace folders. When names match, you can tell files apart by their folders.",
+      "**Added Desktop controls to the system tray.** You can restart the server without changing whether I start at login. On macOS, my menu bar icon adapts to light and dark backgrounds.",
+      "**Added a reminder for pending updates.** If an update has been ready for a week, I’ll remind you in the sidebar to restart."
+    ],
+    "improvements": [
+      "**Made update downloads easier to track.** A ring around the cloud icon shows progress. Hover over it to see the exact percentage.",
+      "**Made my answers more direct.** I’ll use charts more often to show comparisons and distributions, and tables when you need to look up exact values."
+    ],
+    "fixes": [
+      "**Fixed startup failures caused by unfamiliar profile settings.** I can open profiles saved by newer versions while still checking the settings I recognize.",
+      "**Fixed a problem with clearing provider credentials.** After you reset a connection, I won’t reconnect using the same credentials from the process environment.",
+      "**Shortened the wait when the server exits during Desktop startup.** I’ll report the failure right away so you can check the logs.",
+      "**Freed up space for sessions in the sidebar.** Inbox and Files now scroll with your sessions while search and the new session button stay in reach."
+    ],
+    "removed": []
+  }
+}

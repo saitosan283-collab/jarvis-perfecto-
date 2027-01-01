@@ -1,0 +1,150 @@
+name: Latest Libraries
+
+# Resolve from package metadata on every PR. The lockfile and the two-day
+# cutoff in [tool.uv] can hide new releases that already reach PyPI users.
+# Keep the keyless core flow separate from the all-extras pytest check so
+# optional dependencies cannot change the default installation under test.
+#
+# Both jobs install fresh packages on bare runners. Keep secrets out of the
+# environment and disable checkout credential persistence in both jobs.
+#
+# Informational, not a required check: a red run here means a new release broke
+# cognee (or exposed a latent bug), which is a dependency ticket, not a reason
+# to block the PR that happened to run it.
+
+permissions:
+  contents: read
+
+on:
+  # Run on every PR because PyPI dependencies can change independently of Cognee.
+  pull_request:
+    branches: [dev, main]
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  deepeval-consumer:
+    name: Downstream pytest with all extras and the DeepEval plugin
+    runs-on: ubuntu-22.04
+    env:
+      UV_NO_CONFIG: '1'
+      COGNEE_SKIP_CONNECTION_TEST: 'true'
+      TELEMETRY_DISABLED: '1'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+        with:
+          enable-cache: false
+
+      - name: Install the Cognee wheel and all extras without uv.lock
+        # -r selects every declared extra. The final dot installs Cognee itself.
+        run: |
+          uv venv .venv --python 3.13
+          uv pip install --python .venv/bin/python --all-extras -r pyproject.toml .
+
+      - name: Check plugin auto-loading outside the checkout
+        run: .venv/bin/python cognee/tests/e2e/deepeval/pytest_consumer_check.py
+
+  keyless-on-latest:
+    name: Keyless e2e on the newest release of every dependency
+    runs-on: ubuntu-22.04
+    # The same flow on the lockfile takes about 4 minutes, model download included.
+    timeout-minutes: 20
+    env:
+      # The workflow-level skip other suites set disables the keyless rerouting
+      # as well (keyless_local_defaults_apply), so it must be off here.
+      COGNEE_SKIP_CONNECTION_TEST: 'false'
+      HF_HOME: ${{ github.workspace }}/.model-cache/huggingface
+      FASTEMBED_CACHE_PATH: ${{ github.workspace }}/.model-cache/fastembed
+    steps:
+      - name: Check out
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@5fda3b95a4ea91299a34e894583c3862153e4b97  # v7.0.0
+        with:
+          python-version: '3.12'
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@c18668ad3cf93ea998bef934396af7bb5c839dc7  # v10.2.0
+        with:
+          # The cache is keyed on uv.lock, which this job rewrites every run.
+          enable-cache: false
+
+      - name: Resolve like a PyPI user
+        # A `pip install cognee` sees only the wheel's metadata, i.e.
+        # `[project]`. The `[tool.uv]` table (exclude-newer, the
+        # constraint-dependencies that pin protobuf and friends) is not
+        # published and never reaches a user, so it must not shape this
+        # resolution either: UV_NO_CONFIG makes every uv command here,
+        # including the GLiNER runtime install cognify runs through `uv pip`,
+        # ignore it. UV_EXCLUDE_NEWER one day ahead then admits everything
+        # PyPI has published. uv.lock is not read at all: `uv pip` resolves
+        # from the metadata, like pip.
+        run: |
+          echo "UV_NO_CONFIG=1" >> "$GITHUB_ENV"
+          echo "UV_EXCLUDE_NEWER=$(date -u -d '+1 day' +%Y-%m-%dT%H:%M:%SZ)" >> "$GITHUB_ENV"
+
+      - name: Install cognee at the newest release of every dependency
+        run: |
+          uv venv .venv --python 3.12
+          uv pip install --python .venv/bin/python .
+
+      - name: Summarize the releases that differ from uv.lock
+        # So a red run names its suspects.
+        run: |
+          .venv/bin/python - <<'EOF' >> "$GITHUB_STEP_SUMMARY"
+          import json, subprocess, tomllib
+          locked = {p["name"].lower(): p["version"] for p in tomllib.load(open("uv.lock", "rb"))["package"] if "version" in p}
+          installed = json.loads(subprocess.check_output(["uv", "pip", "list", "--python", ".venv/bin/python", "--format", "json"]))
+          print("## Installed releases that differ from uv.lock\n")
+          print("| package | uv.lock | installed |\n|---|---|---|")
+          rows = 0
+          for p in sorted(installed, key=lambda p: p["name"].lower()):
+              name = p["name"].lower()
+              if name == "cognee":
+                  continue
+              if locked.get(name) != p["version"]:
+                  print(f"| {name} | {locked.get(name, 'not locked')} | {p['version']} |")
+                  rows += 1
+          print(f"\n{rows} of {len(installed) - 1} installed packages differ from uv.lock.")
+          EOF
+
+      - name: Check OpenAI-compatible embeddings against a local server
+        run: .venv/bin/python ./cognee/tests/e2e/keyless/test_openai_compatible_embeddings.py
+
+      - name: Restore the local models
+        # GLiNER (~750 MB) and pplx-embed (~710 MB); the key names the models the
+        # flow downloads, so a model change gets a fresh cache.
+        id: models
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .model-cache
+          key: keyless-models-${{ runner.os }}-gliner2.5-base-v1-pplx-embed-v1-0.6b
+
+      # No LLM_API_KEY, no EMBEDDING_*: GRAPH_EXTRACTOR=auto resolves to GLiNER
+      # and embeddings to fastembed. The first cognify installs the GLiNER
+      # runtime (CPU torch + the gliner extra) at its newest releases too.
+      - name: Run the keyless core flow on the newest releases
+        run: .venv/bin/python ./cognee/tests/e2e/keyless/keyless_ingest_check.py
+
+      - name: Save the local models
+        # Saved on a red run as well (`actions/cache` alone saves only on
+        # success): a release that breaks search still downloaded the models,
+        # and the next run should not fetch 1.5 GB again to hit the same error.
+        if: always() && steps.models.outputs.cache-hit != 'true'
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: .model-cache
+          key: keyless-models-${{ runner.os }}-gliner2.5-base-v1-pplx-embed-v1-0.6b

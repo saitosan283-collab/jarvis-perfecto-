@@ -1,0 +1,58 @@
+# Leon setup depends on native/binary packages whose install scripts must run
+packages:
+  - apps/desktop
+
+# Server and browser installs do not need Electron's development dependencies.
+recursiveInstall: false
+
+dangerouslyAllowAllBuilds: true
+
+# Link contributor skills from the dependencies that provide them.
+permissions:
+  '@tanstack/react-router':
+    skills:
+      - react-router
+  '@tobilu/qmd':
+    skills:
+      - qmd
+  ai:
+    skills:
+      - ai-sdk
+
+# Electron's packaging and update tooling pulls these versions into the lockfile.
+allowedDeprecatedVersions:
+  boolean: '3.2.0'
+  glob: '7.2.3'
+  inflight: '1.0.6'
+  lodash.isequal: '4.5.0'
+  rimraf: '2.6.3'
+
+# Restore package sources instead of trusting machine-global cached build output.
+sideEffectsCache: false
+
+# Fail early when the active Node.js version does not satisfy package engines
+engineStrict: true
+
+# Keep dependency versions pinned when adding packages
+saveExact: true
+
+# Allow time for newly published dependencies to receive community scrutiny.
+minimumReleaseAge: 2160
+minimumReleaseAgeStrict: true
+minimumReleaseAgeExclude:
+  - '@ai-sdk/openai@4.0.134'
+  - '@ai-sdk/provider-utils@5.0.92'
+
+# Do not let `pnpm run` auto-install dependencies before running scripts
+verifyDepsBeforeRun: false
+
+# Keep pnpm install output readable without cursor manipulation
+reporter: append-only
+
+# Always run install lifecycle scripts, even when dependencies are up to date
+optimisticRepeatInstall: false
+
+# Leon's postinstall setup also maintains runtimes, skills and tool dependencies.
+# Disable the frozen-lockfile fast path for regular installs so setup can run
+# when those sources change, even if the root dependencies remain unchanged.
+preferFrozenLockfile: false

@@ -1,0 +1,19 @@
+{
+  "$schema": "../../../schemas/skill-schemas/skill-locale-config.json",
+  "variables": {
+    "leon_introduction_1": "I'm your personal assistant. Louis created me to help you every day.",
+    "leon_introduction_2": "The question is, who are you? I'm kidding! I'm your personal assistant. Louis created me to make your life easier.",
+    "leon_introduction_3": "If you're thinking of the movie, that's a different Leon! Louis created me to be your personal assistant. I'm glad to help."
+  },
+  "actions": {
+    "introduce_leon": {
+      "answers": {
+        "leon_introduction": [
+          "{{ leon_introduction_1 }}",
+          "{{ leon_introduction_2 }}",
+          "{{ leon_introduction_3 }}"
+        ]
+      }
+    }
+  }
+}
