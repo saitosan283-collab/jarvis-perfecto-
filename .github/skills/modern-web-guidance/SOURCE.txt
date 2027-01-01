@@ -1,0 +1,5 @@
+Source: https://github.com/GoogleChrome/modern-web-guidance
+Revision: f86bda736bdb4cf7391e097b74adb0c2c8b700d0
+Copied: skills/modern-web-guidance/SKILL.md
+License: Apache License 2.0 (included in this directory)
+Local adjustment: preserve per-command Allow/Deny approvals; do not add tool allowlists or auto-approval.
