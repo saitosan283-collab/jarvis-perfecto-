@@ -351,6 +351,13 @@
           </button>
         </div>
 
+        <button class="module-glass progreso-personal-entry" type="button" data-go="progreso" id="mod-progreso-personal">
+          <span class="module-chevron" aria-hidden="true">›</span>
+          <span class="module-icon-halo halo-gold" aria-hidden="true"><span class="module-orbit"></span><span class="progreso-personal-icon">✦</span></span>
+          <strong>Progreso personal</strong>
+          <small>Calendario · Mi Día · Mi Tiempo · Mi Cuerpo · Mi Vida</small>
+        </button>
+
         <!-- Telemetría sutil inferior para equilibrio visual -->
         <section class="glass-panel" id="auto-improvement-panel" aria-labelledby="auto-improvement-title">
           <h2 id="auto-improvement-title">Modo Auto-Mejora</h2>
@@ -516,6 +523,66 @@
             <span class="ag-chev" aria-hidden="true">›</span>
           </button>
         </div>
+      </section>
+
+      <section id="progreso" class="screen progreso-personal-ventana" aria-label="Progreso personal, solo para mí" hidden>
+        <header class="progreso-personal-header">
+          <button class="icon-orb" type="button" data-go="modulos" aria-label="Volver a Módulos">
+            <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m15 18-6-6 6-6"/></svg>
+          </button>
+          <div>
+            <p class="progreso-personal-kicker">VENTANA 4 · SOLO PARA MÍ</p>
+            <h1>Progreso personal</h1>
+          </div>
+        </header>
+        <p class="progreso-personal-privacy">Tus datos se guardan únicamente en este navegador. No se sincronizan ni se envían.</p>
+
+        <form id="personal-progress-form" class="progreso-personal-form">
+          <section class="glass-panel progreso-personal-card" aria-labelledby="personal-calendar-title">
+            <h2 id="personal-calendar-title">Calendario personal</h2>
+            <div class="progreso-personal-inline">
+              <label>Fecha <input type="date" name="eventDate"></label>
+              <label>Evento <input type="text" name="eventTitle" maxlength="120" placeholder="Añadir un evento"></label>
+              <button class="gold-chip-btn" type="button" id="personal-event-add">Agregar</button>
+            </div>
+            <ul id="personal-event-list" class="progreso-personal-list" aria-live="polite"></ul>
+          </section>
+
+          <section class="glass-panel progreso-personal-card" aria-labelledby="personal-day-title">
+            <h2 id="personal-day-title">Mi Día</h2>
+            <label>Prioridad de hoy <input type="text" name="dayPriority" maxlength="160"></label>
+            <label>Tarea 2 <input type="text" name="dayTask2" maxlength="160"></label>
+            <label>Tarea 3 <input type="text" name="dayTask3" maxlength="160"></label>
+          </section>
+
+          <section class="glass-panel progreso-personal-card" aria-labelledby="personal-time-title">
+            <h2 id="personal-time-title">Mi Tiempo</h2>
+            <div class="progreso-personal-inline">
+              <label>Horas enfocadas <input type="number" name="focusHours" min="0" max="24" step="0.5"></label>
+              <label>Horas de descanso <input type="number" name="restHours" min="0" max="24" step="0.5"></label>
+            </div>
+            <label>En qué quiero invertir mi tiempo <input type="text" name="timeNote" maxlength="200"></label>
+          </section>
+
+          <section class="glass-panel progreso-personal-card" aria-labelledby="personal-body-title">
+            <h2 id="personal-body-title">Mi Cuerpo</h2>
+            <div class="progreso-personal-inline">
+              <label>Vasos de agua <input type="number" name="waterGlasses" min="0" max="30" step="1"></label>
+              <label>Movimiento (minutos) <input type="number" name="movementMinutes" min="0" max="1440" step="5"></label>
+            </div>
+            <label>Cómo me siento <input type="text" name="bodyNote" maxlength="160"></label>
+          </section>
+
+          <section class="glass-panel progreso-personal-card" aria-labelledby="personal-life-title">
+            <h2 id="personal-life-title">Mi Vida</h2>
+            <label>Algo bueno que pasó <input type="text" name="lifeOne" maxlength="200"></label>
+            <label>Algo que agradezco <input type="text" name="lifeTwo" maxlength="200"></label>
+            <label>Algo que quiero recordar <input type="text" name="lifeThree" maxlength="200"></label>
+          </section>
+
+          <button class="gold-chip-btn progreso-personal-save" type="submit">Guardar solo en este dispositivo</button>
+          <p id="personal-progress-status" role="status" aria-live="polite"></p>
+        </form>
       </section>
 
       <!-- ============================================================
@@ -1448,5 +1515,6 @@
   <script src="panel-maestro-fx.js?v=9"></script>
   <script src="jarvis-agentes.js?v=1"></script>
   <script src="app.js?v=16"></script>
+  <script src="jarvis/progreso.js?v=1"></script>
 </body>
 </html>
