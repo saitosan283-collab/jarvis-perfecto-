@@ -1,3 +1,5 @@
+import API_CATALOG from "./apis.json";
+
 // JARVIX Worker — Asistente Personal + CRM Privado de Jacbil
 // URL: https://jarvix-worker.jtsolucionesni.workers.dev
 // DB:  Cloudflare D1 (binding: DB, database: jarvix-db)
@@ -246,6 +248,252 @@ function diagnosticsReply(env, diagnostics) {
   return `Estado de JARVIS\nProveedores:\n${providerStatus}\nÚltimo error: ${lastError}\nÚltima mejora: ${lastImprovement}`;
 }
 
+function normalizePublicApiText(value) {
+  return String(value || "")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/[^\p{L}\p{N}\s-]/gu, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function catalogApi(categoryName, preferredName) {
+  const category = API_CATALOG.categories.find((entry) => entry.name === categoryName);
+  return category?.apis.find((api) => api.name.toLowerCase() === preferredName.toLowerCase() && api.auth === "No" && api.https === "Yes") || null;
+}
+
+function runtimeApi(id) {
+  return API_CATALOG.runtimeIntegrations.find((api) => api.id === id && api.auth === "No" && api.link.startsWith("https://")) || null;
+}
+
+function isExternalDataRequest(message) {
+  return /\b(clima|tiempo|pronostico|temperatura|bitcoin|btc|cripto|precio|cotizacion|noticias|noticia|titular|actualidad|resultado|marcador|partido|futbol|deporte|poblacion|direccion|tasa|cambio|mercado|lluvia)\b/.test(message);
+}
+
+function searchCatalog(message) {
+  const stopWords = new Set(["que", "cual", "cuales", "como", "dame", "hoy", "ahora", "del", "de", "la", "el", "en", "por", "para", "un", "una", "mi", "me", "hay", "es", "son", "esta", "estan"]);
+  const synonyms = {
+    bitcoin: ["cryptocurrency", "crypto", "coin"],
+    btc: ["bitcoin", "cryptocurrency", "crypto"],
+    cripto: ["cryptocurrency", "crypto"],
+    clima: ["weather", "forecast", "temperature"],
+    tiempo: ["weather", "forecast"],
+    temperatura: ["weather", "temperature"],
+    noticias: ["news", "headline"],
+    noticia: ["news", "headline"],
+    titular: ["news", "headline"],
+    resultado: ["score", "results", "sports"],
+    marcador: ["score", "sports"],
+    futbol: ["football", "soccer", "sports"],
+    deporte: ["sports", "fitness"],
+    precio: ["price", "finance", "currency"],
+    cotizacion: ["price", "currency", "exchange"],
+    cambio: ["currency", "exchange"],
+    poblacion: ["geocoding", "government", "open data"],
+    direccion: ["geocoding", "maps", "location"],
+  };
+  const terms = normalizePublicApiText(message).split(" ").filter((word) => word.length > 2 && !stopWords.has(word));
+  const expanded = [...new Set(terms.flatMap((word) => [word, ...(synonyms[word] || [])]))];
+  if (!expanded.length) return [];
+  const matches = [];
+  for (const category of API_CATALOG.categories) {
+    for (const api of category.apis) {
+      if (api.auth !== "No" || api.https !== "Yes") continue;
+      const searchable = normalizePublicApiText(`${category.name} ${api.name} ${api.description}`);
+      const score = expanded.reduce((total, term) => total + (searchable.includes(term) ? (term === normalizePublicApiText(api.name) ? 4 : 1) : 0), 0);
+      if (score > 0) matches.push({ api, category: category.name, score });
+    }
+  }
+  return matches.sort((a, b) => b.score - a.score || a.api.name.localeCompare(b.api.name)).slice(0, 3);
+}
+
+export function agenteBuscador(message) {
+  const text = normalizePublicApiText(message);
+  if (/\b(clima|tiempo|pronostico|temperatura|lluvia)\b/.test(text)) {
+    const api = catalogApi("Weather", "Open-Meteo");
+    return api
+      ? { intent: "weather", api, query: String(message).match(/\b(?:en|de|para)\s+([^?!,.]+)/i)?.[1]?.trim() || "" }
+      : { intent: "unsupported", candidates: searchCatalog(message) };
+  }
+  if (/\b(bitcoin|btc|cripto|criptomoneda|criptomonedas)\b/.test(text)) {
+    const api = catalogApi("Cryptocurrency", "CoinGecko");
+    return api ? { intent: "bitcoin", api } : { intent: "unsupported", candidates: searchCatalog(message) };
+  }
+  if (/\b(noticia|noticias|titular|titulares|actualidad)\b/.test(text)) {
+    const api = runtimeApi("google-news-rss");
+    return api ? { intent: "news", api } : { intent: "unsupported", candidates: searchCatalog(message) };
+  }
+  if (/\b(resultado|marcador|partido|futbol|football|soccer|real madrid|barcelona|deporte|deportes)\b/.test(text)) {
+    const api = runtimeApi("espn-football-scoreboard");
+    return api ? { intent: "sports", api } : { intent: "unsupported", candidates: searchCatalog(message) };
+  }
+  return isExternalDataRequest(text) ? { intent: "unsupported", candidates: searchCatalog(message) } : null;
+}
+
+async function fetchPublicApiJson(url) {
+  const response = await fetch(url, {
+    headers: { Accept: "application/json" },
+    signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok) throw new Error(`HTTP ${response.status}`);
+  return response.json();
+}
+
+function decodeXml(value) {
+  return String(value || "")
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
+    .replace(/<[^>]*>/g, "")
+    .replace(/&amp;/g, "&")
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function rssValue(item, tag) {
+  const match = item.match(new RegExp(`<${tag}(?:\\s[^>]*)?>([\\s\\S]*?)<\\/${tag}>`, "i"));
+  return match ? decodeXml(match[1]).trim() : "";
+}
+
+function weatherDescription(code) {
+  if (code === 0) return "despejado";
+  if ([1, 2].includes(code)) return "parcialmente nublado";
+  if (code === 3) return "nublado";
+  if ([45, 48].includes(code)) return "con niebla";
+  if ([51, 53, 55, 56, 57].includes(code)) return "con llovizna";
+  if ([61, 63, 65, 66, 67, 80, 81, 82].includes(code)) return "con lluvia";
+  if ([71, 73, 75, 77, 85, 86].includes(code)) return "con nieve";
+  if ([95, 96, 99].includes(code)) return "con tormenta";
+  return "con condiciones variables";
+}
+
+async function agenteEjecutor(search) {
+  if (search.intent === "unsupported") {
+    return { ...search, status: "no_api" };
+  }
+  try {
+    if (search.intent === "weather") {
+      if (!search.query) return { ...search, status: "no_data", error: "Indica una ciudad para consultar el clima." };
+      const geocodeUrl = new URL("https://geocoding-api.open-meteo.com/v1/search");
+      geocodeUrl.search = new URLSearchParams({ name: search.query, count: "1", language: "es", format: "json" }).toString();
+      const location = (await fetchPublicApiJson(geocodeUrl)).results?.[0];
+      if (!location) return { ...search, status: "no_data", error: `No encontré la ciudad "${search.query}" en el servicio de ubicación.` };
+      const forecastUrl = new URL("https://api.open-meteo.com/v1/forecast");
+      forecastUrl.search = new URLSearchParams({
+        latitude: String(location.latitude),
+        longitude: String(location.longitude),
+        current: "temperature_2m,relative_humidity_2m,apparent_temperature,precipitation,weather_code,wind_speed_10m",
+        timezone: "auto",
+      }).toString();
+      const forecast = await fetchPublicApiJson(forecastUrl);
+      if (!forecast.current) throw new Error("La API no devolvió condiciones actuales.");
+      return { ...search, status: "ok", provider: search.api.name, location, current: forecast.current };
+    }
+    if (search.intent === "bitcoin") {
+      const url = "https://api.coingecko.com/api/v3/simple/price?ids=bitcoin&vs_currencies=usd&include_24hr_change=true";
+      const data = await fetchPublicApiJson(url);
+      const bitcoin = data?.bitcoin;
+      if (!Number.isFinite(bitcoin?.usd)) throw new Error("La API no devolvió un precio válido.");
+      return { ...search, status: "ok", provider: search.api.name, bitcoin };
+    }
+    if (search.intent === "news") {
+      const terms = normalizePublicApiText(search.message || "")
+        .replace(/\b(noticia|noticias|titular|titulares|actualidad|hoy|ahora|de|la|el|las|los|en)\b/g, " ")
+        .trim();
+      const query = terms || "Nicaragua";
+      const url = new URL(search.api.link);
+      url.search = new URLSearchParams({ q: query, hl: "es-419", gl: "NI", ceid: "NI:es-419" }).toString();
+      const response = await fetch(url, { headers: { Accept: "application/rss+xml, application/xml, text/xml" }, signal: AbortSignal.timeout(10000) });
+      if (!response.ok) throw new Error(`HTTP ${response.status}`);
+      const xml = await response.text();
+      const items = [...xml.matchAll(/<item(?:\s[^>]*)?>([\s\S]*?)<\/item>/gi)].slice(0, 5).map((match) => ({
+        title: rssValue(match[1], "title"),
+        link: rssValue(match[1], "link"),
+        date: rssValue(match[1], "pubDate"),
+      })).filter((item) => item.title && item.link);
+      if (!items.length) return { ...search, status: "no_data", error: "La fuente no devolvió noticias actuales." };
+      return { ...search, status: "ok", provider: search.api.name, items };
+    }
+    if (search.intent === "sports") {
+      const end = new Date();
+      const start = new Date(end.getTime() - 14 * 24 * 60 * 60 * 1000);
+      const compactDate = (date) => date.toISOString().slice(0, 10).replace(/-/g, "");
+      const url = new URL(search.api.link);
+      url.search = new URLSearchParams({ dates: `${compactDate(start)}-${compactDate(end)}`, limit: "100" }).toString();
+      const data = await fetchPublicApiJson(url);
+      const events = (data.events || []).filter((event) =>
+        (event.name || "").toLowerCase().includes("real madrid") ||
+        (event.competitions?.[0]?.competitors || []).some((team) => (team.team?.displayName || "").toLowerCase().includes("real madrid"))
+      );
+      const match = events
+        .filter((event) => event.status?.type?.completed || event.status?.type?.state === "in")
+        .sort((a, b) => Date.parse(b.date) - Date.parse(a.date))[0];
+      if (!match) return { ...search, status: "no_data", error: "No encontré un resultado reciente del Real Madrid en la fuente de marcadores." };
+      const competitors = match.competitions?.[0]?.competitors || [];
+      const home = competitors.find((team) => team.homeAway === "home") || competitors[0];
+      const away = competitors.find((team) => team.homeAway === "away") || competitors[1];
+      if (!home || !away || home.score == null || away.score == null) {
+        return { ...search, status: "no_data", error: "La fuente encontró el partido, pero no devolvió el marcador." };
+      }
+      return {
+        ...search,
+        status: "ok",
+        provider: search.api.name,
+        match: {
+          home: home.team?.displayName || home.team?.name || "Local",
+          homeScore: home.score,
+          away: away.team?.displayName || away.team?.name || "Visitante",
+          awayScore: away.score,
+          status: match.status?.type?.shortDetail || match.status?.type?.description || "En juego",
+          date: match.date,
+        },
+      };
+    }
+    return { ...search, status: "no_api" };
+  } catch (error) {
+    console.warn(`Falló el conector de datos ${search.api?.name || search.intent}:`, String(error?.message || error));
+    return { ...search, status: "error", error: `No pude consultar la fuente en este momento (${String(error?.message || "error de red")}).` };
+  }
+}
+
+function agenteRespuesta(result) {
+  if (result.status === "no_api") {
+    const suggestions = (result.candidates || []).map(({ api, category }) => `${api.name} (${category})`).join(", ");
+    return suggestions
+      ? `No tengo un conector verificado para consultar ese dato en vivo. Encontré estas APIs gratuitas en apis.json: ${suggestions}. También puedo consultar clima, Bitcoin, noticias o resultados del Real Madrid.`
+      : "No encontré una API gratuita y verificable para esa consulta. Puedo buscar clima, Bitcoin, noticias o resultados de fútbol.";
+  }
+  if (result.status === "error" || result.status === "no_data") return result.error;
+  if (result.intent === "weather") {
+    const current = result.current;
+    const location = result.location.name + (result.location.admin1 ? `, ${result.location.admin1}` : "");
+    return `En ${location}, la temperatura actual es ${current.temperature_2m} °C, sensación de ${current.apparent_temperature} °C; ${weatherDescription(current.weather_code)} y viento de ${current.wind_speed_10m} km/h. Fuente: ${result.provider} (dato actual).`;
+  }
+  if (result.intent === "bitcoin") {
+    const price = new Intl.NumberFormat("es-NI", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(result.bitcoin.usd);
+    const change = Number.isFinite(result.bitcoin.usd_24h_change) ? ` Cambio en 24 h: ${result.bitcoin.usd_24h_change.toFixed(2)}%.` : "";
+    return `Bitcoin cuesta ${price}.${change} Fuente: ${result.provider} (consulta en vivo).`;
+  }
+  if (result.intent === "news") {
+    const headlines = result.items.map((item) => `• ${item.title}${item.date ? ` (${item.date})` : ""}\n  ${item.link}`).join("\n");
+    return `Noticias recientes:\n${headlines}\nFuente: ${result.provider}.`;
+  }
+  if (result.intent === "sports") {
+    const match = result.match;
+    const date = new Date(match.date).toLocaleString("es-NI", { timeZone: "America/Managua", dateStyle: "medium" });
+    return `Último resultado disponible del Real Madrid (${date}): ${match.home} ${match.homeScore} - ${match.awayScore} ${match.away}. Estado: ${match.status}. Fuente: ${result.provider}.`;
+  }
+  return "No pude obtener datos verificables de una API.";
+}
+
+export async function runPublicApiAgents(message) {
+  const search = agenteBuscador(message);
+  if (!search) return null;
+  const result = await agenteEjecutor({ ...search, message });
+  return { ...result, reply: agenteRespuesta(result) };
+}
+
 async function handleChat(request, env) {
   const body = await readJson(request);
   const message = String(body?.message || "").trim();
@@ -261,6 +509,17 @@ async function handleChat(request, env) {
   const command = message.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[,.!?¿¡]/g, "").trim();
   if (command === "jarvis revisate") {
     return json({ reply: diagnosticsReply(env, diagnostics) });
+  }
+
+  const apiResult = await runPublicApiAgents(message);
+  if (apiResult) {
+    return json({
+      reply: apiResult.reply,
+      agente: "Buscador → Ejecutor → Respuesta",
+      api: apiResult.api?.name || null,
+      fuente: apiResult.provider || apiResult.api?.link || null,
+      status: apiResult.status,
+    });
   }
 
   const errores = [];
