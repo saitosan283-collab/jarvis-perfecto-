@@ -1,23 +1,30 @@
 ---
-description: 'Guidelines for JavaScript and Node.js code in this repository'
+description: "JavaScript guidance aligned with the JARVIS project test runner"
 applyTo: '**/*.js, **/*.mjs, **/*.cjs'
 ---
 
-# JavaScript Guidelines
+# Code Generation Guidelines
 
-Adapted from [awesome-copilot's Node.js and JavaScript instructions](https://github.com/github/awesome-copilot/blob/main/instructions/nodejs-javascript-vitest.instructions.md) for this repository's existing runtime and test setup. See `.github/awesome-copilot/README.md` for attribution and license.
-
-## Coding
-- Follow the conventions of the file being changed; this repository uses browser JavaScript and Cloudflare Worker modules.
-- Prefer built-in browser and Node.js APIs and existing helpers. Do not add dependencies unless the task requires them.
-- Use `async`/`await` for asynchronous code, descriptive names, and the simplest maintainable implementation.
-- Avoid comments unless they clarify non-obvious behavior. Keep user-facing text in the language already used by the surrounding feature.
-- Preserve error visibility; do not silently swallow failures or return success-shaped fallbacks.
+## Coding standards
+- Use JavaScript with ES2022 features and Node.js (20+) ESM modules
+- Use Node.js built-in modules and avoid external dependencies where possible
+- Ask the user if you require any additional dependencies before adding them
+- Always use async/await for asynchronous code, and use 'node:util' promisify function to avoid callbacks
+- Keep the code simple and maintainable
+- Use descriptive variable and function names
+- Do not add comments unless absolutely necessary, the code should be self-explanatory
+- Prefer `undefined` for omitted optional values; use `null` when required by an external contract
+- Prefer functions over classes
 
 ## Testing
-- Use the repository's existing Node.js built-in test runner (`node:test`), not Vitest or Jest unless the project adopts one explicitly.
-- Add focused tests for behavior changes and edge cases. Follow the patterns in `worker.test.mjs`.
-- Run the narrowest relevant test command, for example `node --test worker.test.mjs` for Worker API behavior.
+- Use the repository's existing test runner. JARVIS uses Node.js built-in `node:test` (`node --test worker.test.mjs`); do not introduce Vitest or another dependency unless the user approves it
+- Write tests for all new features and bug fixes
+- Ensure tests cover edge cases and error handling
+- NEVER change the original code to make it easier to test, instead, write tests that cover the original code as it is
 
 ## Documentation
-- Update directly related documentation when a change alters user-facing behavior or project setup.
+- When adding new features or making significant changes, update the README.md file where necessary
+
+## User interactions
+- Ask questions if you are unsure about the implementation details, design choices, or need clarification on the requirements
+- Always answer in the same language as the question, but use english for the generated content like code, comments or docs

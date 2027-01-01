@@ -1,0 +1,9 @@
+Source: https://github.com/github/awesome-copilot
+Revision: a76e5d427864407dd014a49602153da65083da3e
+
+Selected JARVIS JavaScript and frontend guidance:
+- `instructions/nodejs-javascript-vitest.instructions.md`, adapted to JARVIS's existing `node:test` runner
+- `instructions/a11y.instructions.md`, scoped to JARVIS frontend files
+- `agents/accessibility.agent.md`
+
+The upstream MIT license is included as `awesome-copilot-LICENSE`.
