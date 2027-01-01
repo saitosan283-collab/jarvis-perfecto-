@@ -1,9 +1,9 @@
 <html lang="es">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,maximum-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <meta name="theme-color" content="#000000">
-  <meta name="description" content="J.A.R.V.I.S. — Sistema de inteligencia personal holográfico estilo Iron Man.">
+  <meta name="description" content="J.A.R.V.I.S. — Tu día, tu bienestar y tus prioridades en una sola pantalla.">
   <meta name="apple-mobile-web-app-capable" content="yes">
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <title>J.A.R.V.I.S. — Sistema Personal</title>
@@ -13,6 +13,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Cinzel:wght@400;500;600;700&family=Inter:wght@300;400;500;600&family=Orbitron:wght@400;500;600;700;800&family=Outfit:wght@200;300;400;500&family=Rajdhani:wght@400;500;600;700&display=swap" rel="stylesheet">
   <link rel="stylesheet" href="style.css?v=11">
+  <link rel="stylesheet" href="pantalla-principal.css?v=1">
 </head>
 <body>
   <!-- Marco de dispositivo responsive: 390x844 en escritorio, 100% fluido en móvil -->
@@ -32,6 +33,184 @@
            PANTALLA PRINCIPAL — REACTOR ARC MARK VII (Fiel a referencia)
            ============================================================ -->
       <section id="reactor" class="screen screen-reactor is-active" aria-label="Reactor ARC Mark VII">
+             <div class="jarvis-home" id="jarvis-home" data-worker-url="https://jarvix-worker.jtsolucionesni.workers.dev">
+               <div class="home-shader" id="home-shader" aria-hidden="true"></div>
+               <div class="home-grain" aria-hidden="true"></div>
+
+               <a class="home-skip-link" href="#home-main-content">Saltar al contenido principal</a>
+               <header class="home-greeting">
+                 <time class="home-clock" id="home-clock" aria-label="Hora local"></time>
+                 <h1 class="home-greeting-title" id="home-greeting">Buenos días, Señor</h1>
+               </header>
+
+               <main class="home-center" id="home-main-content" tabindex="-1">
+                 <div class="reactor-halo" aria-hidden="true"></div>
+                 <div class="home-reactor" id="home-reactor" role="img" aria-label="Reactor ARC dorado">
+                   <span class="reactor-orbit reactor-orbit-outer" aria-hidden="true"></span>
+                   <span class="reactor-orbit reactor-orbit-middle" aria-hidden="true"></span>
+                   <span class="reactor-orbit reactor-orbit-inner" aria-hidden="true"></span>
+                   <span class="reactor-ticks" aria-hidden="true"></span>
+                   <span class="reactor-core" aria-hidden="true">
+                     <span class="reactor-core-light"></span>
+                     <span class="reactor-core-mark">J</span>
+                   </span>
+                 </div>
+                 <p class="home-agenda" id="home-agenda">
+                   Señor, son las <span id="agenda-time">9AM</span>. Ahora:
+                   <span id="agenda-now">escribir a 5 clientes</span>. Después:
+                   <span id="agenda-next">12PM resumen</span>
+                 </p>
+               </main>
+
+               <nav class="home-dock" aria-label="Accesos del día a día">
+                 <button class="home-dock-button" type="button" data-home-panel="day" aria-haspopup="dialog" aria-controls="panel-day">
+                   <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="5" width="17" height="16" rx="2.5"/><path d="M8 3v4M16 3v4M3.5 10h17M8 14h.01M12 14h.01M16 14h.01"/></svg>
+                   <span>Mi Día</span>
+                 </button>
+                 <button class="home-dock-button" type="button" data-home-panel="finances" aria-haspopup="dialog" aria-controls="panel-finances">
+                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5.5h16v13H4z"/><path d="M8 9h8M8 13h3M16 16h.01"/><circle cx="16" cy="14" r="2.5"/></svg>
+                   <span>Mis Finanzas</span>
+                 </button>
+                 <button class="home-reactor-button" type="button" id="home-chat-open" aria-label="Hablar con Jarvis" aria-haspopup="dialog" aria-controls="panel-assistant">
+                   <span class="mini-reactor-ring" aria-hidden="true"></span>
+                   <span class="mini-reactor-core" aria-hidden="true">J</span>
+                 </button>
+                 <button class="home-dock-button" type="button" data-home-panel="body" aria-haspopup="dialog" aria-controls="panel-body">
+                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21s-7-4.1-7-10a4 4 0 0 1 7-2.6A4 4 0 0 1 19 11c0 5.9-7 10-7 10Z"/><path d="M12 8.5v7M8.5 12h7"/></svg>
+                   <span>Mi Cuerpo</span>
+                 </button>
+                 <button class="home-dock-button" type="button" data-home-panel="life" aria-haspopup="dialog" aria-controls="panel-life">
+                   <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3.5 14.7 9l5.8.8-4.2 4.1 1 5.8-5.3-2.8-5.3 2.8 1-5.8-4.2-4.1 5.8-.8L12 3.5Z"/></svg>
+                   <span>Mi Vida</span>
+                 </button>
+               </nav>
+
+               <dialog class="home-sheet" id="panel-day" aria-labelledby="panel-day-title">
+                 <div class="home-sheet-surface">
+                   <div class="home-sheet-handle" aria-hidden="true"><span></span></div>
+                   <header class="home-sheet-header">
+                     <div><p class="home-eyebrow">TU RITMO, BAJO CONTROL</p><h2 id="panel-day-title">Mi Día</h2></div>
+                     <button class="home-sheet-close" type="button" data-home-close aria-label="Cerrar Mi Día">×</button>
+                   </header>
+                   <div class="home-sheet-scroll"><div class="home-sheet-content">
+                     <section class="home-card">
+                       <div class="home-card-heading"><h3>Calendario</h3><span class="home-card-note">HOY Y MAÑANA</span></div>
+                       <div class="home-date-row"><span class="home-date-mark">HOY</span><strong id="home-today-date">Hoy</strong><span>Escribir a 5 clientes</span></div>
+                       <div class="home-date-row"><span class="home-date-mark">MAÑANA</span><strong id="home-tomorrow-date">Mañana</strong><span>Revisar prioridades</span></div>
+                     </section>
+                     <section class="home-card">
+                       <div class="home-card-heading"><h3>Tus 3 prioridades</h3><span class="home-card-note">UN PASO A LA VEZ</span></div>
+                       <label class="home-check-row"><input type="checkbox" data-home-task="0"><span>Escribir a 5 clientes</span><span class="home-check-box" aria-hidden="true"></span></label>
+                       <label class="home-check-row"><input type="checkbox" data-home-task="1"><span>Revisar propuestas</span><span class="home-check-box" aria-hidden="true"></span></label>
+                       <label class="home-check-row"><input type="checkbox" data-home-task="2"><span>Preparar resumen de las 12</span><span class="home-check-box" aria-hidden="true"></span></label>
+                     </section>
+                     <section class="home-card">
+                       <div class="home-card-heading"><h3>Tu horario</h3><span class="home-card-note">6 AM — 9 PM</span></div>
+                       <div class="home-schedule">
+                         <div class="home-schedule-row" data-home-hour="6"><time>6 AM</time><span>Inicio y enfoque</span><b hidden>AHORA SIGUE</b></div>
+                         <div class="home-schedule-row" data-home-hour="9"><time>9 AM</time><span>Seguimiento a clientes</span><b hidden>AHORA SIGUE</b></div>
+                         <div class="home-schedule-row" data-home-hour="12"><time>12 PM</time><span>Resumen del día</span><b hidden>AHORA SIGUE</b></div>
+                         <div class="home-schedule-row" data-home-hour="15"><time>3 PM</time><span>Bloque de trabajo</span><b hidden>AHORA SIGUE</b></div>
+                         <div class="home-schedule-row" data-home-hour="18"><time>6 PM</time><span>Revisión y cierre</span><b hidden>AHORA SIGUE</b></div>
+                         <div class="home-schedule-row" data-home-hour="21"><time>9 PM</time><span>Descanso</span><b hidden>AHORA SIGUE</b></div>
+                       </div>
+                     </section>
+                     <section class="home-card home-reminder-card"><span class="home-reminder-icon" aria-hidden="true">◷</span><div class="home-reminder-content"><h3>Recordatorios</h3><ul class="home-reminder-list" id="home-reminder-list" aria-label="Recordatorios de hoy"></ul><form class="home-reminder-form" id="home-reminder-form"><label class="visually-hidden" for="home-reminder-input">Nuevo recordatorio para hoy</label><input id="home-reminder-input" type="text" maxlength="120" placeholder="Añadir un recordatorio" required><button type="submit" aria-label="Guardar recordatorio">+</button></form><p class="home-card-footnote" id="home-reminder-status" role="status" aria-live="polite"></p></div></section>
+                   </div></div>
+                 </div>
+               </dialog>
+
+               <dialog class="home-sheet" id="panel-finances" aria-labelledby="panel-finances-title">
+                 <div class="home-sheet-surface">
+                   <div class="home-sheet-handle" aria-hidden="true"><span></span></div>
+                   <header class="home-sheet-header">
+                     <div><p class="home-eyebrow">CLARIDAD PARA CADA DECISIÓN</p><h2 id="panel-finances-title">Mis Finanzas</h2></div>
+                     <button class="home-sheet-close" type="button" data-home-close aria-label="Cerrar Mis Finanzas">×</button>
+                   </header>
+                   <div class="home-sheet-scroll"><div class="home-sheet-content">
+                     <section class="home-card home-money-summary"><div class="home-card-heading"><h3>Hoy</h3><span class="home-card-note">MOVIMIENTOS DEL DÍA</span></div>
+                       <div class="home-money-columns"><div><span>Gastos</span><strong id="home-finance-expenses">Aún sin registrar</strong></div><div><span>Ingresos</span><strong id="home-finance-income">Aún sin registrar</strong></div></div>
+                       <form class="home-finance-form" id="home-finance-form">
+                         <label for="home-finance-kind">Movimiento</label><select id="home-finance-kind"><option value="expense">Gasto</option><option value="income">Ingreso</option></select>
+                         <label for="home-finance-amount">Monto</label><input id="home-finance-amount" type="number" min="0.01" step="0.01" inputmode="decimal" placeholder="0.00" required>
+                         <label for="home-finance-detail">Detalle</label><input id="home-finance-detail" type="text" maxlength="100" placeholder="¿En qué fue?" required>
+                         <button type="submit">Registrar</button>
+                       </form>
+                       <p class="home-card-footnote" id="home-finance-status" role="status" aria-live="polite"></p>
+                       <ul class="home-finance-list" id="home-finance-list" aria-label="Movimientos recientes de hoy"></ul>
+                     </section>
+                     <section class="home-card"><div class="home-card-heading"><h3>Mi presupuesto</h3><span class="home-card-note">DISTRIBUCIÓN OBJETIVO</span></div>
+                       <div class="home-budget-row"><span><i class="budget-dot invest"></i>Invertir</span><b>40%</b><div class="home-budget-track"><i style="--budget:40%"></i></div></div>
+                       <div class="home-budget-row"><span><i class="budget-dot live"></i>Vivir</span><b>30%</b><div class="home-budget-track"><i style="--budget:30%"></i></div></div>
+                       <div class="home-budget-row"><span><i class="budget-dot ads"></i>Anuncios</span><b>30%</b><div class="home-budget-track"><i style="--budget:30%"></i></div></div>
+                     </section>
+                     <section class="home-card home-goal-card"><div class="home-card-heading"><h3>Mi meta</h3><span class="home-card-note">PROGRESO DEL MES</span></div><strong id="home-goal-summary">Define una meta mensual para ver tu avance.</strong><form class="home-goal-form" id="home-goal-form"><label class="visually-hidden" for="home-goal-amount">Monto de tu meta mensual</label><input id="home-goal-amount" type="number" min="1" step="0.01" inputmode="decimal" placeholder="Meta mensual" required><button type="submit">Guardar meta</button></form><p class="home-goal-progress" id="home-goal-progress"></p><div class="home-empty-track"><i id="home-goal-track"></i></div></section>
+                     <section class="home-card"><div class="home-card-heading"><h3>Cuentas por pagar</h3><span class="home-card-note">PRÓXIMOS PAGOS</span></div>
+                       <div class="home-date-row"><span class="home-date-mark">01</span><strong>Luz</strong><span>Importe por registrar</span></div>
+                       <div class="home-date-row"><span class="home-date-mark">—</span><strong>Renta</strong><span>Importe por registrar</span></div>
+                     </section>
+                     <section class="home-card home-savings-card"><div><span class="home-card-note">AHORRO DEL MES</span><h3 id="home-savings-total">Aún sin movimientos</h3></div><span class="home-savings-icon" aria-hidden="true">↗</span></section>
+                   </div></div>
+                 </div>
+               </dialog>
+
+               <dialog class="home-sheet" id="panel-body" aria-labelledby="panel-body-title">
+                 <div class="home-sheet-surface">
+                   <div class="home-sheet-handle" aria-hidden="true"><span></span></div>
+                   <header class="home-sheet-header">
+                     <div><p class="home-eyebrow">ENERGÍA PARA LO QUE IMPORTA</p><h2 id="panel-body-title">Mi Cuerpo</h2></div>
+                     <button class="home-sheet-close" type="button" data-home-close aria-label="Cerrar Mi Cuerpo">×</button>
+                   </header>
+                   <div class="home-sheet-scroll"><div class="home-sheet-content">
+                     <section class="home-card home-water-card"><div class="home-card-heading"><h3>Agua</h3><span class="home-card-note">META DIARIA · 8 VASOS</span></div><div class="home-water-meter"><div class="home-water-glasses" id="home-water-glasses" role="img" aria-label="0 de 8 vasos"></div><strong><span id="home-water-count">0</span><small> / 8 vasos</small></strong></div><button class="home-action-button" type="button" id="home-water-add">+ Registrar un vaso</button></section>
+                     <section class="home-card"><div class="home-card-heading"><h3>Muévete 10 minutos</h3><span class="home-card-note">HOY</span></div><label class="home-check-row"><input type="checkbox" id="home-exercise-check"><span>Completé mis 10 minutos</span><span class="home-check-box" aria-hidden="true"></span></label></section>
+                     <section class="home-card"><div class="home-card-heading"><h3>¿Cómo está tu energía?</h3><span class="home-card-note">ENERGÍA / ÁNIMO</span></div><div class="home-energy-scale" role="group" aria-label="Elige tu nivel de energía"><button type="button" data-energy="1" aria-label="Energía 1 de 5">1</button><button type="button" data-energy="2" aria-label="Energía 2 de 5">2</button><button type="button" data-energy="3" aria-label="Energía 3 de 5">3</button><button type="button" data-energy="4" aria-label="Energía 4 de 5">4</button><button type="button" data-energy="5" aria-label="Energía 5 de 5">5</button></div><p class="home-card-footnote" id="home-energy-message">Elige un nivel para registrar cómo te sientes.</p></section>
+                     <section class="home-card home-challenge-card"><span class="home-challenge-number">30</span><div><span class="home-card-note">RETO PERSONAL</span><h3>Un día a la vez</h3><p>Pequeños hábitos. Progreso que sí se siente.</p></div></section>
+                   </div></div>
+                 </div>
+               </dialog>
+
+               <dialog class="home-sheet" id="panel-life" aria-labelledby="panel-life-title">
+                 <div class="home-sheet-surface">
+                   <div class="home-sheet-handle" aria-hidden="true"><span></span></div>
+                   <header class="home-sheet-header">
+                     <div><p class="home-eyebrow">LO QUE HACE TU DÍA TUYO</p><h2 id="panel-life-title">Mi Vida</h2></div>
+                     <button class="home-sheet-close" type="button" data-home-close aria-label="Cerrar Mi Vida">×</button>
+                   </header>
+                   <div class="home-sheet-scroll"><div class="home-sheet-content">
+                     <section class="home-card"><div class="home-card-heading"><h3>Familia y fechas especiales</h3><span class="home-card-note">CERCA DE TI</span></div><div class="home-life-entry"><span class="home-life-icon">♡</span><div><strong>Fechas importantes</strong><p>Añade cumpleaños y momentos para recordar.</p></div></div></section>
+                     <section class="home-card"><div class="home-card-heading"><h3>Ideas guardadas</h3><span class="home-card-note">PARA DESPUÉS</span></div><div class="home-life-entry"><span class="home-life-icon">✳</span><div><strong>Tu espacio de ideas</strong><p>Guarda aquí lo que quieras retomar.</p></div></div></section>
+                     <section class="home-card home-discovery-card"><span class="home-life-icon">✦</span><div><span class="home-card-note">UNA COSA NUEVA AL DÍA</span><h3>La curiosidad también es progreso.</h3><p>Pregúntale algo nuevo a Jarvis cuando quieras.</p></div></section>
+                     <section class="home-card home-reward-card"><div class="home-card-heading"><h3>Tu premio de hoy</h3><span class="home-card-note">AL COMPLETAR TUS 3 TAREAS</span></div><p id="home-reward-message">Termina tus tres prioridades y elige una pausa que disfrutes.</p><div class="home-reward-progress"><span id="home-reward-count">0 de 3 completadas</span><div class="home-empty-track" aria-hidden="true"></div></div></section>
+                   </div></div>
+                 </div>
+               </dialog>
+
+               <dialog class="home-sheet home-assistant-sheet" id="panel-assistant" aria-labelledby="panel-assistant-title">
+                 <div class="home-sheet-surface">
+                   <div class="home-sheet-handle" aria-hidden="true"><span></span></div>
+                   <header class="home-sheet-header">
+                     <div><p class="home-eyebrow">A TU SERVICIO</p><h2 id="panel-assistant-title">Habla con Jarvis</h2></div>
+                     <button class="home-sheet-close" type="button" data-home-close aria-label="Cerrar conversación con Jarvis">×</button>
+                   </header>
+                   <div class="home-chat-messages" id="home-chat-messages" role="log" aria-live="polite" aria-relevant="additions">
+                     <p class="home-chat-welcome">Señor, ¿en qué puedo ayudarle?</p>
+                   </div>
+                   <p class="home-chat-status" id="home-chat-status" role="status" aria-live="polite"></p>
+                   <form class="home-chat-form" id="home-chat-form">
+                     <label class="visually-hidden" for="home-chat-input">Escribe una pregunta para Jarvis</label>
+                     <button class="home-chat-mic" type="button" id="home-chat-mic" aria-label="Dictar pregunta a Jarvis">
+                       <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6"/></svg>
+                     </button>
+                     <input id="home-chat-input" type="text" autocomplete="off" placeholder="Pregúntame lo que necesites">
+                     <button class="home-chat-send" type="submit" aria-label="Enviar pregunta a Jarvis">
+                       <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m22 2-7 20-4-9-9-4 20-7ZM22 2 11 13"/></svg>
+                     </button>
+                   </form>
+                 </div>
+               </dialog>
+             </div>
+
         <canvas id="big-reactor-canvas" aria-hidden="true"></canvas>
 
         <!-- Marca de agua gigante y tenue detrás del reactor -->
@@ -1514,7 +1693,8 @@
   <script src="reactor.js?v=9"></script>
   <script src="panel-maestro-fx.js?v=9"></script>
   <script src="jarvis-agentes.js?v=1"></script>
-  <script src="app.js?v=16"></script>
+  <script src="app.js?v=17"></script>
   <script src="jarvis/progreso.js?v=1"></script>
+  <script src="pantalla-principal.js?v=1" defer></script>
 </body>
 </html>
