@@ -1,6 +1,10 @@
 # J.A.R.V.I.S. — Sistema Personal Holográfico (390×844)
 
-App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro puro `#000000`, neón azul eléctrico `#00D4FF`, dorado metálico `#FFD700`, cristal holográfico con bordes neón, partículas animadas con red neural, reactor ARC **MK VII** flotando en 3D y barra inferior flotante de doble borde neón **«Pregunta a JARVIS...»**.
+App web móvil / PWA de **J.A.R.V.I.S.** con una nueva pantalla principal en negro profundo y dorado metálico. El diseño anterior, el reactor ARC MK VII, las vistas de CRM, los agentes y las funciones de PWA se conservan dentro del proyecto.
+
+## Pantalla principal
+
+La entrada de JARVIS ahora es una sola pantalla en negro y oro metálico: hora y saludo, reactor ARC central, resumen del día y una base móvil con Mi Día, Mis Finanzas, Mi Cuerpo, Mi Vida y el reactor de voz. Cada sección diaria abre un panel accesible desde abajo. Tareas, recordatorios, agua, energía y movimientos financieros se guardan en este dispositivo. La conversación admite voz o texto; las peticiones explícitas pueden abrir una vista preexistente, por ejemplo «Jarvis, abre mis clientes». Las demás pantallas, agentes y archivos originales se conservan.
 
 - **Preview en vivo (GitHub Pages):** https://jacbiljarvis.github.io/jarvis-perfecto-/
 - **Repositorio:** https://github.com/jacbiljarvis/jarvis-perfecto-
@@ -22,7 +26,7 @@ App web móvil / PWA futurista estilo **Iron Man**, nivel película: fondo negro
 ## Frontend y funciones
 
 - **Viewport móvil**: interfaz responsive con fondo negro, azul neón y oro, conservando el reactor 3D, partículas, avatar y PWA preexistentes.
-- **Siete pestañas**: Inicio, JARVIS, Recordatorios, Contactos, Chats, Mensajes y Enviar.
+- **Vistas existentes conservadas**: JARVIS, Recordatorios, Contactos, Chats, Mensajes y Enviar permanecen en el proyecto; no aparecen como accesos en la nueva pantalla principal.
 - **Worker + D1**: recordatorios y contactos CRUD; listado de chats y mensajes; el formulario Enviar registra el mensaje saliente en D1.
 - **JARVIS**: cada pregunta del chat se envía por `POST /chat` a `https://jarvix-worker.jtsolucionesni.workers.dev`; el Worker devuelve JSON incluso si no hay una clave de IA configurada o el proveedor falla. Los proveedores se prueban uno tras otro; tras tres fallos seguidos, uno queda en pausa por una hora. `GET /` y `GET /health` sirven para salud, y `POST /` también responde con JSON para pruebas. El secreto de conexión solo se usa para las funciones del CRM.
 - **Agentes de APIs**: el Buscador consulta `apis.json` (catálogo upstream de 51 categorías y 2,858 APIs, fijado a una revisión y con licencia MIT), el Ejecutor usa conectores HTTPS sin clave para clima (Open-Meteo), Bitcoin (CoinGecko), noticias (Google News RSS) y marcadores de fútbol (ESPN), y Respuesta redacta en español solo con los datos recibidos. Si no hay conector o la fuente falla, JARVIS lo indica en vez de inventar el dato. Las claves, si se agregan para otras APIs, deben configurarse como secretos/variables de entorno del Worker, nunca en el código.

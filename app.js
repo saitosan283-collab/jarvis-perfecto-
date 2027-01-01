@@ -133,7 +133,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
 
   // Navegación entre pantallas
   const SCREENS = ["reactor", "modulos", "calendario", "panel", "chat", "energia", "recordatorios", "contactos", "chats", "mensajes", "enviar", "progreso"];
-  let currentScreen = "modulos";
+  let currentScreen = "reactor";
 
   function goTo(id, silent = false) {
     if (!SCREENS.includes(id)) return;
@@ -178,6 +178,8 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
       vibrate(10);
     }
   }
+
+  window.jarvisNavigate = (id) => goTo(id);
 
   document.querySelectorAll("[data-go]").forEach((el) => {
     el.addEventListener("click", () => {
@@ -3108,7 +3110,7 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
   syncPanelStats();
   renderCalendar();
   renderChat();
-  goTo(location.hash && SCREENS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "modulos", true);
+  goTo(location.hash && SCREENS.includes(location.hash.slice(1)) ? location.hash.slice(1) : "reactor", true);
 
   if ((read("api_key", "") || "").trim()) {
     loadAutoImprovementRecommendations();
@@ -3123,6 +3125,6 @@ const WORKER_URL = "https://jarvix-worker.jtsolucionesni.workers.dev";
   }
 
   if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-    navigator.serviceWorker.register("service-worker.js?v=12").catch(() => {});
+    navigator.serviceWorker.register("service-worker.js?v=13").catch(() => {});
   }
 })();
